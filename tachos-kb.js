@@ -263,6 +263,7 @@
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const res = await fetch(url, {
+        credentials: 'same-origin',
         ...options,
         headers: {
           Accept: 'application/json',
@@ -329,6 +330,8 @@
   const state = {
     kbOnline: false,
     kbStats: null,
+    engineerMode: false,
+    engineerAuthConfigured: false,
     articles: SEEDED_ARTICLES.slice(),
     articleFilter: {
       workArea: '',
@@ -697,13 +700,165 @@
         ? state.kbStats.articles
         : state.articles.length;
     const guideLabel = guideCount === 1 ? '1 guide' : `${guideCount} guides`;
-    if (state.kbStats && typeof state.kbStats.documents === 'number') {
+    if (state.engineerMode && state.kbStats && typeof state.kbStats.documents === 'number') {
       const docCount = state.kbStats.documents;
-      const docLabel = docCount === 1 ? '1 technical doc indexed' : `${docCount} technical docs indexed`;
+      const docLabel = docCount === 1 ? '1 private Drive doc' : `${docCount} private Drive docs`;
       kbSourceMode.textContent = `Live Knowledge Base · ${guideLabel} · ${docLabel}`;
     } else {
       kbSourceMode.textContent = `Live Knowledge Base · ${guideLabel} connected`;
     }
+  }
+
+  const kbAssistantBadge = document.getElementById('kb-assistant-badge');
+  const kbResearchToggleLabel = document.getElementById('kb-research-toggle-label');
+  const engineerToggleBtn = document.getElementById('kb-engineer-toggle');
+  const engineerPanel = document.getElementById('kb-engineer-panel');
+  const engineerLoginForm = document.getElementById('kb-engineer-login-form');
+  const engineerPasscodeInput = document.getElementById('kb-engineer-passcode');
+  const engineerSubmitBtn = document.getElementById('kb-engineer-submit');
+  const engineerCancelBtn = document.getElementById('kb-engineer-cancel');
+  const engineerSignedInBox = document.getElementById('kb-engineer-signed-in');
+  const engineerStatusText = document.getElementById('kb-engineer-status-text');
+  const engineerLogoutBtn = document.getElementById('kb-engineer-logout');
+  const engineerFeedback = document.getElementById('kb-engineer-feedback');
+
+  function setEngineerFeedback(message) {
+    if (!engineerFeedback) return;
+    if (!message) {
+      engineerFeedback.textContent = '';
+      engineerFeedback.hidden = true;
+      return;
+    }
+    engineerFeedback.textContent = message;
+    engineerFeedback.hidden = false;
+  }
+
+  function setEngineerPanelOpen(open) {
+    if (!engineerPanel || !engineerToggleBtn) return;
+    engineerPanel.hidden = !open;
+    engineerToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      setEngineerFeedback('');
+      if (!state.engineerMode && engineerPasscodeInput) {
+        engineerPasscodeInput.focus();
+      }
+    }
+  }
+
+  function syncEngineerUi() {
+    const docCount =
+      state.kbStats && typeof state.kbStats.documents === 'number'
+        ? state.kbStats.documents
+        : 0;
+
+    if (kbAssistantBadge) {
+      kbAssistantBadge.textContent = state.engineerMode
+        ? '✦ Five Works · Private Drive Library · Live Web'
+        : '✦ Five Works · Live Web';
+    }
+    if (kbResearchToggleLabel) {
+      kbResearchToggleLabel.textContent = state.engineerMode
+        ? 'Include Live Web + Private Drive Library'
+        : 'Include Live Web Research';
+    }
+
+    if (engineerToggleBtn) {
+      engineerToggleBtn.hidden = !(state.kbOnline && state.engineerAuthConfigured);
+      engineerToggleBtn.classList.toggle('is-active', Boolean(state.engineerMode));
+      engineerToggleBtn.textContent = state.engineerMode ? '🔓 Engineer Mode' : '🔒 Engineer';
+    }
+    if (engineerLoginForm) {
+      engineerLoginForm.hidden = Boolean(state.engineerMode);
+    }
+    if (engineerSignedInBox) {
+      engineerSignedInBox.hidden = !state.engineerMode;
+    }
+    if (engineerStatusText && state.engineerMode) {
+      const docSummary =
+        docCount === 1
+          ? '1 Google Drive technical doc indexed'
+          : `${docCount} Google Drive technical docs indexed`;
+      engineerStatusText.textContent = `Private Engineer Mode active · ${docSummary}.`;
+    }
+    updateKbSourceMode();
+  }
+
+  if (engineerToggleBtn && engineerPanel) {
+    engineerToggleBtn.addEventListener('click', () => {
+      setEngineerPanelOpen(engineerPanel.hidden);
+    });
+  }
+
+  if (engineerCancelBtn) {
+    engineerCancelBtn.addEventListener('click', () => {
+      if (engineerPasscodeInput) engineerPasscodeInput.value = '';
+      setEngineerFeedback('');
+      setEngineerPanelOpen(false);
+    });
+  }
+
+  if (engineerLoginForm) {
+    engineerLoginForm.addEventListener('submit', async (evt) => {
+      evt.preventDefault();
+      if (!engineerPasscodeInput) return;
+      const passcode = engineerPasscodeInput.value.trim();
+      if (!passcode) {
+        setEngineerFeedback('Enter the TACHOS Engineer passcode.');
+        engineerPasscodeInput.focus();
+        return;
+      }
+      if (engineerSubmitBtn) {
+        engineerSubmitBtn.disabled = true;
+        engineerSubmitBtn.textContent = 'Unlocking…';
+      }
+      setEngineerFeedback('');
+      try {
+        const res = await fetchJson(
+          `${API_BASE}/engineer/login`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ passcode })
+          },
+          8000
+        );
+        engineerPasscodeInput.value = '';
+        state.engineerMode = Boolean(res && res.engineerMode);
+        if (res && res.stats && typeof res.stats === 'object') {
+          state.kbStats = res.stats;
+        }
+        syncEngineerUi();
+        setEngineerPanelOpen(false);
+      } catch (err) {
+        const msg =
+          err && err.status === 429
+            ? 'Too many sign-in attempts. Please wait a few minutes and try again.'
+            : (err && err.data && err.data.message) || 'Invalid engineer passcode.';
+        setEngineerFeedback(msg);
+      } finally {
+        if (engineerSubmitBtn) {
+          engineerSubmitBtn.disabled = false;
+          engineerSubmitBtn.textContent = 'Unlock Drive Library';
+        }
+      }
+    });
+  }
+
+  if (engineerLogoutBtn) {
+    engineerLogoutBtn.addEventListener('click', async () => {
+      engineerLogoutBtn.disabled = true;
+      setEngineerFeedback('');
+      try {
+        await fetchJson(`${API_BASE}/engineer/logout`, { method: 'POST' }, 6000);
+      } catch (_) {
+        /* Proceed to clear local UI state even if request fails */
+      } finally {
+        engineerLogoutBtn.disabled = false;
+        state.engineerMode = false;
+        setEngineerPanelOpen(false);
+        await loadKbStatus();
+      }
+    });
   }
 
   async function loadKbStatus() {
@@ -712,7 +867,9 @@
       if (data && data.stats && typeof data.stats === 'object') {
         state.kbOnline = true;
         state.kbStats = data.stats;
-        updateKbSourceMode();
+        state.engineerMode = Boolean(data.engineerMode);
+        state.engineerAuthConfigured = Boolean(data.engineerAuthConfigured);
+        syncEngineerUi();
       }
     } catch (_) {
       /* Graceful fallback when /kb/status is unavailable */
@@ -929,22 +1086,23 @@
     askResultBox.hidden = false;
     askResultBox.replaceChildren();
 
+    const isEngResponse = Boolean(payload.engineerMode || state.engineerMode);
     let modeLabel = 'Technical Assistant';
     if (payload.researchMode === 'deep' || payload.webSearchUsed) {
       const extraParts = [];
-      if (Number(payload.documentHits) > 0) {
-        extraParts.push(`${payload.documentHits} library`);
+      if (isEngResponse && Number(payload.documentHits) > 0) {
+        extraParts.push(`${payload.documentHits} Drive library`);
       }
       if (Number(payload.webHits) > 0) {
         extraParts.push(`${payload.webHits} web`);
       }
       modeLabel = extraParts.length
         ? `Deep Research (${extraParts.join(' + ')})`
-        : 'Deep Library + Live Web';
+        : (isEngResponse ? 'Private Drive Library + Live Web' : 'KB + Live Web');
     } else if (payload.mode === 'ai' || payload.mode === 'live' || payload.mode === 'llm') {
       modeLabel = 'AI-Assisted Synthesis';
     } else if (payload.mode === 'grounded_search') {
-      modeLabel = 'Grounded KB & Library';
+      modeLabel = isEngResponse ? 'Grounded KB & Drive Library' : 'Grounded KB Search';
     } else if (payload.mode) {
       modeLabel = String(payload.mode);
     }
@@ -1118,12 +1276,17 @@
       askSubmitBtn.textContent = includeWebResearch ? 'Researching…' : 'Checking guides…';
     }
     askResultBox.hidden = false;
+    const loadingText = state.engineerMode
+      ? (includeWebResearch
+          ? 'Searching TACHOS guides, Private Drive Library, forum threads, and live authoritative web sources…'
+          : 'Searching TACHOS verified engineering guides, Private Drive Library, and technical discussions…')
+      : (includeWebResearch
+          ? 'Searching TACHOS guides, forum threads, and live authoritative web sources…'
+          : 'Searching TACHOS verified engineering guides and technical discussions…');
     askResultBox.replaceChildren(
       el('p', {
         className: 'kb-answer__cta-text',
-        textContent: includeWebResearch
-          ? 'Searching TACHOS guides, Technical Library, forum threads, and live authoritative web sources…'
-          : 'Searching TACHOS verified engineering guides, Technical Library, and technical discussions…'
+        textContent: loadingText
       })
     );
 

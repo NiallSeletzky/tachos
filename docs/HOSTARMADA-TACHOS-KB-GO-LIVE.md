@@ -181,33 +181,66 @@ If the `/kb` Node.js app ever needs to be taken offline:
 
 ---
 
-## 8. Google Drive Technical Library Sync, Live Web Research & Multi-AI Setup
+## 8. Private Engineer Mode, Google Drive Sync (Option 2B) & Multi-AI Setup
 
-The upgraded TACHOS KB indexes a private **Technical Document Library** (SQLite + FTS5 BM25) alongside the Five Works guides and phpBB forum, and combines them with live authoritative web research.
+The TACHOS KB keeps the indexed **Google Drive Technical Document Library** strictly **private to authenticated TACHOS engineers**. Public visitors on `https://tachos.co.uk/` only search the public Five Works guides, forum discussions, and live web research — `/api/v1/documents` returns `401`, `/api/v1/status` masks private counts (`documents: 0`), `/api/v1/ask` and `/api/v1/research` pass `documentLimit: 0`, and MCP `search_technical_documents` is blocked unless the caller presents either a signed Engineer session cookie or `Authorization: Bearer <TACHOS_ENGINEER_TOKEN>`.
 
-### 8.1 Google Drive Technical Folder Sync (Least-Privilege Service Account)
+### 8.1 Configure Private Engineer Mode (`.env`)
 
-1. In Google Cloud Console, enable the **Google Drive API** and create a dedicated **Service Account** (e.g. `tachos-kb-sync@<project>.iam.gserviceaccount.com`). Download its JSON key.
-2. Upload the key to a private path outside `public_html`, e.g. `/home/tachosco/apps/tachos-kb/data/gdrive-sa.json`, and lock permissions:
+1. Generate a strong Engineer passcode/token (separate from `TACHOS_ADMIN_TOKEN`, or leave unset to fall back to `TACHOS_ADMIN_TOKEN`):
    ```bash
+   openssl rand -base64 32
+   ```
+2. Add `TACHOS_ENGINEER_TOKEN` to `/home/tachosco/apps/tachos-kb/.env` and ensure permissions are locked to owner-only:
+   ```dotenv
+   TACHOS_ENGINEER_TOKEN=<strong-random-engineer-passcode>
+   ```
+   ```bash
+   chmod 600 /home/tachosco/apps/tachos-kb/.env
+   ```
+3. Restart the Node.js app (`touch /home/tachosco/apps/tachos-kb/tmp/restart.txt`).
+4. On `https://tachos.co.uk/`, click the discreet **🔒 Engineer** button in the Technical Assistant header and enter `TACHOS_ENGINEER_TOKEN`. The server sets an `HttpOnly; Secure; SameSite=Strict` signed session cookie (`tachos_engineer_session`, 30-day TTL) — no secret is ever stored in `localStorage`.
+
+### 8.2 Option 2B: Folder-Scoped Read-Only Google Drive Sync (Service Account + Cron)
+
+This keeps sync completely automatic on HostArmada while isolating access strictly to the single `TACHOS DATA CENTER/` folder (`1J3c83dzw__zA_Bppuio8StuDflG5xstK`):
+
+1. **Create a read-only Google Cloud Service Account:**
+   - Open Google Cloud Console → create or pick a project → **APIs & Services → Enable APIs** → enable **Google Drive API**.
+   - Go to **IAM & Admin → Service Accounts → Create Service Account** (e.g. `tachos-kb-drive-ro`). Do **not** grant any GCP project IAM roles (none are needed for Drive folder sharing).
+   - Open the Service Account → **Keys → Add Key → Create new key → JSON** and download the key file.
+2. **Share ONLY the approved Drive folder (Viewer / Read-only):**
+   - In Google Drive, open **`TACHOS DATA CENTER/`** (folder ID `1J3c83dzw__zA_Bppuio8StuDflG5xstK`) → **Share** → add the Service Account email (`tachos-kb-drive-ro@<project>.iam.gserviceaccount.com`) with role **Viewer** (uncheck notify).
+   - **Never** share Finance, HR, Legal, or credential folders — Google Drive itself will refuse access to any folder not explicitly shared with that Service Account, and `ingest/extractors.mjs` enforces an additional sensitive-file denylist.
+3. **Upload the JSON key outside `public_html` and lock permissions:**
+   ```bash
+   mkdir -p /home/tachosco/apps/tachos-kb/data /home/tachosco/apps/tachos-kb/tmp
+   # Upload your downloaded JSON key to:
+   # /home/tachosco/apps/tachos-kb/data/gdrive-sa.json
    chmod 600 /home/tachosco/apps/tachos-kb/data/gdrive-sa.json
    ```
-3. In Google Drive, share **ONLY** your approved engineering/technical folders (Viewer/Read-only) with the Service Account email address. **Never** share finance, HR, payroll, legal, or confidential client credential folders — the ingestor also enforces a built-in technical allowlist and sensitive-file denylist.
-4. Add the folder IDs and Service Account path to `/home/tachosco/apps/tachos-kb/.env`:
+4. **Add the Service Account path and folder ID to `/home/tachosco/apps/tachos-kb/.env`:**
    ```dotenv
-   GOOGLE_SERVICE_ACCOUNT_PATH=/home/tachosco/apps/tachos-kb/data/gdrive-sa.json
-   # Or inline JSON: GOOGLE_SERVICE_ACCOUNT_JSON={"client_email":"...","private_key":"..."}
-   TACHOS_GDRIVE_FOLDER_IDS=folderId1,folderId2
+   TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE=/home/tachosco/apps/tachos-kb/data/gdrive-sa.json
+   TACHOS_GDRIVE_FOLDER_IDS=1J3c83dzw__zA_Bppuio8StuDflG5xstK
+   # Optional inline JSON alternative:
+   # TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON={"client_email":"...","private_key":"..."}
    # Optional local server technical docs folder:
    # TACHOS_LOCAL_DOCS_DIR=/home/tachosco/apps/tachos-kb/data/local-docs
    ```
-5. Schedule an hourly or daily cPanel cron job (**cPanel → Advanced → Cron Jobs**):
-   - **Hourly (`10 * * * *`)** or **Daily (`20 2 * * *`)**:
+5. **Run an immediate first sync test via SSH / cPanel Terminal:**
+   ```bash
+   source /home/tachosco/nodevenv/apps/tachos-kb/22/bin/activate && \
+   cd /home/tachosco/apps/tachos-kb && \
+   node ingest/gdrive-sync.mjs
+   ```
+6. **Schedule a daily HostArmada cPanel Cron Job** (**cPanel → Advanced → Cron Jobs**):
+   - Schedule: Daily at `02:20` (`20 2 * * *`) — or hourly (`10 * * * *`) if you update manuals frequently:
    ```bash
    /bin/bash -lc 'source /home/tachosco/nodevenv/apps/tachos-kb/22/bin/activate && cd /home/tachosco/apps/tachos-kb && node ingest/gdrive-sync.mjs >> /home/tachosco/apps/tachos-kb/tmp/gdrive-sync.log 2>&1'
    ```
 
-### 8.2 Live Web Search & Multi-AI `.env` Keys
+### 8.3 Live Web Search & Multi-AI `.env` Keys
 
 Zero-key open-web fallback (**IETF Datatracker/RFCs, Wikipedia, DuckDuckGo Instant Answer**) and **xAI Live Search** (when `XAI_API_KEY` is set) work out of the box. Add any of the optional keys below to `/home/tachosco/apps/tachos-kb/.env` to activate additional search/AI research engines:
 
@@ -230,37 +263,28 @@ TACHOS_CUSTOM_AI_URL=https://your-gateway.example/v1/chat/completions
 
 Restart the Node.js app after editing `.env` (`touch /home/tachosco/apps/tachos-kb/tmp/restart.txt`) and verify active providers via `GET https://tachos.co.uk/kb/api/v1/status`.
 
-### 8.3 Remote HTTPS Document Push & On-Demand Sync (Admin Bearer)
-
-Both endpoints require `Authorization: Bearer $TACHOS_ADMIN_TOKEN`:
+### 8.4 Verify Privacy Isolation & On-Demand Sync
 
 ```bash
-# Push one or more extracted technical documents (up to 5 MB JSON batch)
-curl -fsS -X POST https://tachos.co.uk/kb/api/v1/documents/ingest \
-  -H "Authorization: Bearer $TACHOS_ADMIN_TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "documents": [
-      {
-        "title": "MPO-12 Fibre Polarity SOP.md",
-        "folderName": "Cabling Standards",
-        "workArea": "cabling",
-        "mimeType": "text/markdown",
-        "text": "# MPO-12 Polarity Verification\nConfirm Type A/B/C trunk polarity and clean all end-faces per IEC 61300-3-35 before OLTS testing."
-      }
-    ]
-  }'
+# 1. Public check — MUST return 401 and show documents: 0 in status
+curl -i 'https://tachos.co.uk/kb/api/v1/documents?limit=5'
+curl -fsS 'https://tachos.co.uk/kb/api/v1/status'
 
-# Trigger an on-demand Google Drive (and optional local folder) sync
+# 2. Private Engineer check — returns your indexed Drive documents
+curl -fsS 'https://tachos.co.uk/kb/api/v1/documents?limit=20' \
+  -H "Authorization: Bearer $TACHOS_ENGINEER_TOKEN"
+
+# 3. Trigger an on-demand Google Drive sync via HTTP (requires TACHOS_ADMIN_TOKEN)
 curl -fsS -X POST https://tachos.co.uk/kb/api/v1/sync/gdrive \
   -H "Authorization: Bearer $TACHOS_ADMIN_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"maxFiles":100,"dryRun":false}'
 
-# Verify public document index & deep research endpoint
-curl -fsS 'https://tachos.co.uk/kb/api/v1/documents?limit=20'
+# 4. Private Engineer deep research (includes Google Drive library + Five Works + Live Web)
 curl -fsS -X POST https://tachos.co.uk/kb/api/v1/research \
+  -H "Authorization: Bearer $TACHOS_ENGINEER_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"question":"Best practices for 400G OS2 DR4 link loss budgets and MPO cleanliness?","workArea":"cabling"}'
+  -d '{"question":"What are our NetBotz rack sensor placement notes and fibre cleaning steps?","workArea":"rack-stack"}'
 ```
+
 

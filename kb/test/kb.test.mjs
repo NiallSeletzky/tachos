@@ -351,11 +351,13 @@ test('Technical Library ingestion enforces privacy denylist, indexes chunks in S
   assert.equal(sync2.skipped, 1);
   assert.equal(sync2.ingested, 0);
 
-  // 3. HTTP Admin /api/v1/documents/ingest + /api/v1/documents + /api/v1/ask citing drive_document + MCP search_technical_documents
+  // 3. HTTP Admin /api/v1/documents/ingest + Private Engineer Mode isolation across HTTP & MCP
   const app = createTachosKbServer({
     store,
     basePath: '/kb',
     adminToken: 'tachos-ingest-secret',
+    engineerToken: 'tachos-engineer-passcode',
+    engineerLoginRateLimitMax: 4,
     env: { TACHOS_AUTO_WEB_SEARCH: '0' },
   });
   app.server.listen(0, '127.0.0.1');
@@ -405,14 +407,19 @@ test('Technical Library ingestion enforces privacy denylist, indexes chunks in S
   assert.equal(ingestData.ingested, 1);
   assert.equal(ingestData.rejected, 1);
 
-  // Public /api/v1/documents lists both technical docs
-  const docsRes = await fetch(`${baseUrl}/api/v1/documents`);
-  assert.equal(docsRes.status, 200);
-  const docsData = await docsRes.json();
-  assert.equal(docsData.documents.length, 2);
+  // --- PUBLIC ISOLATION CHECKS (unauthenticated visitors must NEVER see private Drive docs) ---
+  const pubStatusRes = await fetch(`${baseUrl}/api/v1/status`);
+  assert.equal(pubStatusRes.status, 200);
+  const pubStatus = await pubStatusRes.json();
+  assert.equal(pubStatus.engineerMode, false);
+  assert.equal(pubStatus.engineerAuthConfigured, true);
+  assert.equal(pubStatus.stats.documents, 0);
+  assert.equal(pubStatus.stats.documentChunks, 0);
 
-  // /api/v1/ask retrieves NetBotz from Technical Library chunks
-  const askRes = await fetch(`${baseUrl}/api/v1/ask`, {
+  const pubDocsRes = await fetch(`${baseUrl}/api/v1/documents`);
+  assert.equal(pubDocsRes.status, 401);
+
+  const pubAskRes = await fetch(`${baseUrl}/api/v1/ask`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -421,18 +428,115 @@ test('Technical Library ingestion enforces privacy denylist, indexes chunks in S
       webSearch: false,
     }),
   });
+  assert.equal(pubAskRes.status, 200);
+  const pubAskData = await pubAskRes.json();
+  assert.equal(pubAskData.engineerMode, false);
+  assert.equal(pubAskData.documentHits, 0);
+  assert.equal(
+    pubAskData.citations.some((c) => c.type === 'drive_document'),
+    false,
+    'Public /api/v1/ask must never cite private drive_document entries',
+  );
+
+  const pubMcpDocsRes = await fetch(`${baseUrl}/mcp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: { name: 'search_technical_documents', arguments: { query: 'BGP EVPN VXLAN BFD' } },
+    }),
+  });
+  assert.equal(pubMcpDocsRes.status, 200);
+  const pubMcpDocs = await pubMcpDocsRes.json();
+  assert.equal(pubMcpDocs.result.isError, true);
+
+  const pubMcpAskRes = await fetch(`${baseUrl}/mcp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 90,
+      method: 'tools/call',
+      params: {
+        name: 'ask_tachos_assistant',
+        arguments: { question: 'Where should NetBotz rack temperature sensors and leak rope be placed?', workArea: 'rack-stack' },
+      },
+    }),
+  });
+  assert.equal(pubMcpAskRes.status, 200);
+  const pubMcpAsk = await pubMcpAskRes.json();
+  assert.equal(pubMcpAsk.result.structuredContent.engineerMode, false);
+  assert.equal(
+    pubMcpAsk.result.structuredContent.citations.some((c) => c.type === 'drive_document'),
+    false,
+  );
+
+  // --- PRIVATE ENGINEER LOGIN (Cookie session + Bearer token) ---
+  const badLoginRes = await fetch(`${baseUrl}/api/v1/engineer/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'wrong-passcode' }),
+  });
+  assert.equal(badLoginRes.status, 401);
+
+  const loginRes = await fetch(`${baseUrl}/api/v1/engineer/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'tachos-engineer-passcode' }),
+  });
+  assert.equal(loginRes.status, 200);
+  const setCookie = loginRes.headers.get('set-cookie') || '';
+  assert.match(setCookie, /tachos_engineer_session=/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  const cookieHeader = setCookie.split(';')[0];
+
+  // Authenticated /api/v1/status reveals real private document counts
+  const engStatusRes = await fetch(`${baseUrl}/api/v1/status`, {
+    headers: { cookie: cookieHeader },
+  });
+  assert.equal(engStatusRes.status, 200);
+  const engStatus = await engStatusRes.json();
+  assert.equal(engStatus.engineerMode, true);
+  assert.equal(engStatus.stats.documents, 2);
+
+  // Authenticated /api/v1/documents lists both technical docs (via signed cookie)
+  const docsRes = await fetch(`${baseUrl}/api/v1/documents`, {
+    headers: { cookie: cookieHeader },
+  });
+  assert.equal(docsRes.status, 200);
+  const docsData = await docsRes.json();
+  assert.equal(docsData.documents.length, 2);
+
+  // Authenticated /api/v1/ask retrieves NetBotz from Technical Library chunks
+  const askRes = await fetch(`${baseUrl}/api/v1/ask`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: cookieHeader },
+    body: JSON.stringify({
+      question: 'Where should NetBotz rack temperature sensors and leak rope be placed?',
+      workArea: 'rack-stack',
+      webSearch: false,
+    }),
+  });
   assert.equal(askRes.status, 200);
   const askData = await askRes.json();
+  assert.equal(askData.engineerMode, true);
   assert.ok(askData.documentHits >= 1, 'Expected Technical Library document hits');
   assert.ok(
     askData.citations.some((c) => c.type === 'drive_document' && /Netbotz/i.test(c.title)),
     'Expected drive_document citation for Netbotz.docx',
   );
 
-  // MCP search_technical_documents returns BGP EVPN chunk
+  // Authenticated MCP search_technical_documents (via Bearer token) returns BGP EVPN chunk
   const mcpRes = await fetch(`${baseUrl}/mcp`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      authorization: 'Bearer tachos-engineer-passcode',
+    },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 10,
@@ -445,6 +549,29 @@ test('Technical Library ingestion enforces privacy denylist, indexes chunks in S
   assert.equal(mcpData.result.isError, false);
   assert.ok(mcpData.result.structuredContent.documents.length >= 1);
   assert.match(mcpData.result.structuredContent.documents[0].title, /bgp-evpn/i);
+
+  // Logout clears cookie (Max-Age=0)
+  const logoutRes = await fetch(`${baseUrl}/api/v1/engineer/logout`, { method: 'POST' });
+  assert.equal(logoutRes.status, 200);
+  assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/i);
+
+  // Brute-force login rate limiter triggers 429 after max attempts (2 already used above)
+  await fetch(`${baseUrl}/api/v1/engineer/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'bad-3' }),
+  });
+  await fetch(`${baseUrl}/api/v1/engineer/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'bad-4' }),
+  });
+  const limitedRes = await fetch(`${baseUrl}/api/v1/engineer/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'bad-5' }),
+  });
+  assert.equal(limitedRes.status, 429);
 });
 
 test('Live web research enforces SSRF and anti-bot safety, caches results, supports multi-AI /api/v1/research and MCP deep_technical_research', async (t) => {
