@@ -41,7 +41,23 @@
   <div class="kb-assistant" aria-labelledby="kb-assistant-title">
    <div class="kb-assistant__head">
     <h3 id="kb-assistant-title" class="kb-assistant__title">Ask the TACHOS Technical Assistant</h3>
-    <span class="kb-assistant__badge">✦ Five Works · Technical Library · Live Web</span>
+    <div class="kb-assistant__meta">
+     <span id="kb-assistant-badge" class="kb-assistant__badge">✦ Five Works · Live Web</span>
+     <button id="kb-engineer-toggle" type="button" class="kb-engineer-btn" aria-expanded="false" aria-controls="kb-engineer-panel" hidden>🔒 Engineer</button>
+    </div>
+   </div>
+   <div id="kb-engineer-panel" class="kb-engineer-panel" hidden>
+    <form id="kb-engineer-login-form" class="kb-engineer-form" novalidate>
+     <label for="kb-engineer-passcode" class="tk-sr-only">Private Engineer passcode</label>
+     <input id="kb-engineer-passcode" class="kb-input kb-engineer-input" type="password" name="passcode" placeholder="Enter TACHOS Engineer passcode to include private Google Drive library…" autocomplete="current-password" required>
+     <button id="kb-engineer-submit" type="submit" class="tk-btn tk-btn--teal tk-btn--sm">Unlock Drive Library</button>
+     <button id="kb-engineer-cancel" type="button" class="tk-btn tk-btn--ghost tk-btn--sm">Cancel</button>
+    </form>
+    <div id="kb-engineer-signed-in" class="kb-engineer-signed-in" hidden>
+     <span id="kb-engineer-status-text" class="kb-engineer-status-text">Private Engineer Mode active — searching TACHOS Google Drive Technical Library.</span>
+     <button id="kb-engineer-logout" type="button" class="tk-btn tk-btn--ghost tk-btn--sm">Sign out</button>
+    </div>
+    <p id="kb-engineer-feedback" class="kb-engineer-feedback" role="alert" hidden></p>
    </div>
    <form id="kb-ask-form" class="kb-ask-form" novalidate>
     <label for="kb-ask-input" class="tk-sr-only">Ask a data-centre engineering or delivery question</label>
@@ -59,7 +75,7 @@
     <div class="kb-ask-options">
      <label class="kb-research-toggle" for="kb-ask-web-research">
       <input id="kb-ask-web-research" type="checkbox" name="deepResearch" checked>
-      <span class="kb-research-toggle__label">Include Live Web + Deep Library Research</span>
+      <span id="kb-research-toggle-label" class="kb-research-toggle__label">Include Live Web Research</span>
      </label>
     </div>
    </form>

@@ -1629,7 +1629,9 @@ export class TachosKbStore {
       .slice(0, articleLimit)
       .map((item) => item.article);
 
-    const documents = this.searchDocumentChunks(question, { workArea, limit: documentLimit });
+    const documents = Number(documentLimit) > 0
+      ? this.searchDocumentChunks(question, { workArea, limit: documentLimit })
+      : [];
     const forumPosts = this.searchForumPosts(question, { limit: postLimit });
     return { articles: rankedArticles, documents, forumPosts };
   }

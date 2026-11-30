@@ -207,13 +207,13 @@ export function buildLlmsTxt({
     `- Service status: GET ${prefix}/api/v1/status`,
     `- List/search KB guides: GET ${prefix}/api/v1/articles?workArea=&status=&q=&limit=`,
     `- Read single KB guide: GET ${prefix}/api/v1/articles/:slug`,
-    `- Indexed Technical Document Library (${documentCount} documents): GET ${prefix}/api/v1/documents?workArea=&source=&q=&limit=`,
     `- Ask citation-backed assistant: POST ${prefix}/api/v1/ask`,
-    `- Deep technical research (KB + Technical Library + Forum + Live Web): POST ${prefix}/api/v1/research`,
+    `- Deep technical research (KB + Forum + Live Web): POST ${prefix}/api/v1/research`,
     `- Browse technical forum boards: GET ${prefix}/api/v1/forum/boards`,
     `- Browse technical forum topics: GET ${prefix}/api/v1/forum/topics?boardId=&limit=`,
     `- Read forum topic posts: GET ${prefix}/api/v1/forum/topics/:topicId`,
     `- Submit site survey / project inquiry: POST ${prefix}/api/v1/inquiries`,
+    `- Private Technical Document Library (TACHOS Engineer auth required): GET ${prefix}/api/v1/documents`,
     '',
     `## Remote MCP Server (Streamable HTTP — ${MCP_SERVER_INFO.name} v${MCP_SERVER_INFO.version})`,
     `- Endpoint: ${prefix}/mcp (supports POST, GET, DELETE)`,
@@ -222,8 +222,9 @@ export function buildLlmsTxt({
     '- Resources:',
     ...MCP_RESOURCES.map((r) => `  - ${r.uri}: ${r.description}`),
     '',
-    `## Technical Document Library (${documentCount} indexed technical documents)`,
-    `- Search via MCP tool \`search_technical_documents\` or HTTP endpoint GET ${prefix}/api/v1/documents`,
+    '## Private Technical Document Library',
+    '- Internal TACHOS engineering manuals and Google Drive notes require Private Engineer authentication (signed session cookie or Bearer token).',
+    ...(documentCount > 0 ? [`- Indexed private documents visible to authenticated session: ${documentCount}`] : []),
     '',
     `## Engineer-Verified Guides (${verified.length})`,
     ...verified.map((a) => `- [${a.slug}] ${a.title} (${a.workAreaLabel}) — ${prefix}/api/v1/articles/${a.slug}`),
@@ -248,6 +249,7 @@ export function createTachosKbServer(options = {}) {
 
   const ownsStore = !options.store;
   const store = options.store ?? createStore({ dbPath: options.dbPath ?? env.TACHOS_DB_PATH });
+  const engineerToken = String(options.engineerToken ?? env.TACHOS_ENGINEER_TOKEN ?? adminToken ?? '').trim();
 
   const forumBridge = options.forumBridge ?? createForumBridge({
     store,
@@ -274,6 +276,13 @@ export function createTachosKbServer(options = {}) {
     windowMs: rateWindowMs,
     max: options.replyRateLimitMax ?? (Number(env.TACHOS_REPLY_RATE_LIMIT) || 10)
   });
+  const engineerLoginLimiter = createRateLimiter({
+    windowMs: options.engineerLoginWindowMs ?? 900_000,
+    max: options.engineerLoginRateLimitMax ?? 5
+  });
+
+  const ENGINEER_COOKIE_NAME = 'tachos_engineer_session';
+  const ENGINEER_SESSION_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 
   const baseHeaders = {
     'access-control-allow-origin': corsOrigin,
@@ -305,6 +314,96 @@ export function createTachosKbServer(options = {}) {
     res.end(text);
   }
 
+  function parseCookies(req) {
+    const header = String(req.headers.cookie || '');
+    const map = {};
+    if (!header) return map;
+    for (const part of header.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      if (key) map[key] = val;
+    }
+    return map;
+  }
+
+  function deriveSessionSecret() {
+    if (!engineerToken) return null;
+    return crypto.createHmac('sha256', engineerToken).update('tachos-engineer-session-v1').digest();
+  }
+
+  function signEngineerSessionToken(nowSec = Math.floor(Date.now() / 1000)) {
+    const key = deriveSessionSecret();
+    if (!key) return '';
+    const payload = Buffer.from(
+      JSON.stringify({ v: 1, exp: nowSec + ENGINEER_SESSION_TTL_SEC }),
+      'utf8'
+    ).toString('base64url');
+    const sig = crypto.createHmac('sha256', key).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  }
+
+  function verifyEngineerSessionToken(rawToken, nowSec = Math.floor(Date.now() / 1000)) {
+    const key = deriveSessionSecret();
+    if (!key || typeof rawToken !== 'string') return false;
+    const dot = rawToken.indexOf('.');
+    if (dot <= 0) return false;
+    const payload = rawToken.slice(0, dot);
+    const sig = rawToken.slice(dot + 1);
+    if (!payload || !sig) return false;
+    const expected = crypto.createHmac('sha256', key).update(payload).digest('base64url');
+    if (!timingSafeTokenEquals(sig, expected)) return false;
+    try {
+      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      return Boolean(parsed && parsed.v === 1 && Number(parsed.exp) > nowSec);
+    } catch {
+      return false;
+    }
+  }
+
+  function shouldUseSecureCookie(req) {
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (proto === 'https') return true;
+    const host = String(req.headers.host || '').toLowerCase();
+    if (host.startsWith('127.0.0.1') || host.startsWith('localhost')) return false;
+    return String(publicOrigin).toLowerCase().startsWith('https://');
+  }
+
+  function buildEngineerCookieHeader(req, value, maxAgeSec) {
+    const parts = [
+      `${ENGINEER_COOKIE_NAME}=${value}`,
+      'Path=/',
+      `Max-Age=${maxAgeSec}`,
+      'HttpOnly',
+      'SameSite=Strict'
+    ];
+    if (shouldUseSecureCookie(req)) parts.push('Secure');
+    return parts.join('; ');
+  }
+
+  function isValidEngineerSecret(candidate) {
+    const clean = typeof candidate === 'string' ? candidate.trim() : '';
+    if (!clean) return false;
+    if (engineerToken && timingSafeTokenEquals(clean, engineerToken)) return true;
+    if (adminToken && timingSafeTokenEquals(clean, adminToken)) return true;
+    return false;
+  }
+
+  function isEngineerAuthenticated(req) {
+    if (!engineerToken && !adminToken) return false;
+    const authHeader = String(req.headers.authorization || '');
+    const bearer = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (bearer && isValidEngineerSecret(bearer[1])) {
+      return true;
+    }
+    const cookies = parseCookies(req);
+    if (cookies[ENGINEER_COOKIE_NAME] && verifyEngineerSessionToken(cookies[ENGINEER_COOKIE_NAME])) {
+      return true;
+    }
+    return false;
+  }
+
   function requireAdminAuth(req, res) {
     if (!adminToken) {
       sendJson(res, 503, {
@@ -327,12 +426,12 @@ export function createTachosKbServer(options = {}) {
 
   function getLlmsTxt() {
     const articles = store.listArticles({});
-    const stats = store.getStats();
+    // Never advertise private Engineer Google Drive document counts in public /llms.txt
     return buildLlmsTxt({
       publicOrigin,
       basePath,
       articles,
-      documentCount: stats.documents ?? 0
+      documentCount: 0
     });
   }
 
@@ -381,6 +480,7 @@ export function createTachosKbServer(options = {}) {
 
       const parsedUrl = new URL(req.url || '/', 'http://localhost');
       const routePath = stripBasePath(parsedUrl.pathname, basePath);
+      const isEngineer = isEngineerAuthenticated(req);
 
       // 10. GET /llms.txt
       if (req.method === 'GET' && routePath === '/llms.txt') {
@@ -390,18 +490,91 @@ export function createTachosKbServer(options = {}) {
 
       // 9. POST/GET/DELETE /mcp
       if (routePath === '/mcp') {
-        await handleMcp(req, res, { readJsonBody, sendJson, corsHeaders: baseHeaders });
+        await handleMcp(req, res, { readJsonBody, sendJson, corsHeaders: baseHeaders, isEngineer });
+        return;
+      }
+
+      // 0. Private Engineer Mode session endpoints
+      if (req.method === 'GET' && routePath === '/api/v1/engineer/session') {
+        sendJson(res, 200, {
+          authenticated: isEngineer,
+          configured: Boolean(engineerToken || adminToken)
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/engineer/login') {
+        if (!engineerToken && !adminToken) {
+          sendJson(res, 503, {
+            error: 'engineer_auth_not_configured',
+            message: 'Engineer token is not configured on this server.'
+          });
+          return;
+        }
+        const ip = getClientIp(req);
+        const rate = engineerLoginLimiter.check(ip);
+        if (!rate.allowed) {
+          sendJson(
+            res,
+            429,
+            {
+              error: 'rate_limited',
+              retryAfterSeconds: rate.retryAfterSeconds,
+              message: 'Too many sign-in attempts. Please try again later.'
+            },
+            { 'retry-after': String(rate.retryAfterSeconds) }
+          );
+          return;
+        }
+        const body = await readJsonBody(req);
+        const supplied = typeof body.token === 'string'
+          ? body.token
+          : (typeof body.passcode === 'string' ? body.passcode : '');
+        if (!isValidEngineerSecret(supplied)) {
+          sendJson(res, 401, {
+            error: 'invalid_credentials',
+            message: 'Invalid engineer passcode.'
+          });
+          return;
+        }
+        const sessionToken = signEngineerSessionToken();
+        sendJson(
+          res,
+          200,
+          {
+            authenticated: true,
+            engineerMode: true,
+            stats: store.getStats()
+          },
+          { 'set-cookie': buildEngineerCookieHeader(req, sessionToken, ENGINEER_SESSION_TTL_SEC) }
+        );
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/engineer/logout') {
+        sendJson(
+          res,
+          200,
+          { authenticated: false, engineerMode: false },
+          { 'set-cookie': buildEngineerCookieHeader(req, '', 0) }
+        );
         return;
       }
 
       // 1. GET /api/v1/status
       if (req.method === 'GET' && routePath === '/api/v1/status') {
+        const rawStats = store.getStats();
+        const stats = isEngineer
+          ? rawStats
+          : { ...rawStats, documents: 0, documentChunks: 0 };
         sendJson(res, 200, {
           status: 'ok',
           service: 'TACHOS Technical Knowledge Base',
+          engineerMode: isEngineer,
+          engineerAuthConfigured: Boolean(engineerToken || adminToken),
           provider: getProviderInfo(env),
           webResearch: getWebResearchCapabilities(env),
-          stats: store.getStats()
+          stats
         });
         return;
       }
@@ -491,7 +664,7 @@ export function createTachosKbServer(options = {}) {
           question,
           workArea,
           articleLimit: 4,
-          documentLimit: deepResearch ? 6 : 4,
+          documentLimit: isEngineer ? (deepResearch ? 6 : 4) : 0,
           postLimit: 3
         });
 
@@ -550,6 +723,7 @@ export function createTachosKbServer(options = {}) {
           ...result,
           question,
           workArea,
+          engineerMode: isEngineer,
           providersUsed,
           researchMode,
           webSearchUsed,
@@ -559,7 +733,7 @@ export function createTachosKbServer(options = {}) {
         return;
       }
 
-      // 5b. POST /api/v1/research (Dedicated deep research: KB + Library + Forum + Live Web)
+      // 5b. POST /api/v1/research (Dedicated deep research: KB + Library (Engineer-only) + Forum + Live Web)
       if (req.method === 'POST' && routePath === '/api/v1/research') {
         const ip = getClientIp(req);
         const rate = askLimiter.check(ip);
@@ -591,7 +765,7 @@ export function createTachosKbServer(options = {}) {
           question,
           workArea,
           articleLimit: 5,
-          documentLimit: 6,
+          documentLimit: isEngineer ? 6 : 0,
           postLimit: 4
         });
 
@@ -641,6 +815,7 @@ export function createTachosKbServer(options = {}) {
         sendJson(res, 200, {
           question,
           workArea,
+          engineerMode: isEngineer,
           answer: result.answer,
           citations: result.citations,
           documents,
@@ -669,8 +844,15 @@ export function createTachosKbServer(options = {}) {
         return;
       }
 
-      // 5c. GET /api/v1/documents (Public safe listing of indexed technical library documents)
+      // 5c. GET /api/v1/documents (Private Engineer-only listing of indexed technical library documents)
       if (req.method === 'GET' && routePath === '/api/v1/documents') {
+        if (!isEngineer) {
+          sendJson(res, 401, {
+            error: 'engineer_auth_required',
+            message: 'Engineer sign-in required to access the private Technical Document Library.'
+          });
+          return;
+        }
         const workArea = parsedUrl.searchParams.get('workArea') || undefined;
         const source = parsedUrl.searchParams.get('source') || undefined;
         const folderName = parsedUrl.searchParams.get('folderName') || undefined;
@@ -678,6 +860,7 @@ export function createTachosKbServer(options = {}) {
         const limit = parsedUrl.searchParams.get('limit') || 100;
         const docs = store.listDocuments({ workArea, source, folderName, q, limit });
         sendJson(res, 200, {
+          engineerMode: true,
           count: docs.length,
           documents: docs.map(toPublicDocumentSummary)
         });

@@ -265,7 +265,7 @@ export function createMcpHandler({
     }
   }
 
-  async function callTool(name, args = {}) {
+  async function callTool(name, args = {}, { isEngineer = false } = {}) {
     const input = args && typeof args === 'object' ? args : {};
 
     switch (name) {
@@ -310,7 +310,11 @@ export function createMcpHandler({
           return toolError('Parameter "question" must be between 5 and 600 characters.');
         }
         const workArea = typeof input.workArea === 'string' ? input.workArea.trim() : '';
-        const { articles, documents, forumPosts } = store.searchKnowledge({ question, workArea });
+        const { articles, documents, forumPosts } = store.searchKnowledge({
+          question,
+          workArea,
+          documentLimit: isEngineer ? 5 : 0
+        });
         const result = await answerQuestion({
           question,
           workArea,
@@ -321,7 +325,7 @@ export function createMcpHandler({
           env,
           fetchImpl
         });
-        return toolSuccess(result);
+        return toolSuccess({ ...result, engineerMode: Boolean(isEngineer) });
       }
 
       case 'list_forum_topics': {
@@ -344,6 +348,11 @@ export function createMcpHandler({
       }
 
       case 'search_technical_documents': {
+        if (!isEngineer) {
+          return toolError(
+            'Engineer authorization required (Bearer TACHOS_ENGINEER_TOKEN or active Engineer session) to search the private Technical Document Library.'
+          );
+        }
         const query = typeof input.query === 'string' ? input.query.trim() : '';
         if (query.length < 2 || query.length > 400) {
           return toolError('Parameter "query" must be between 2 and 400 characters.');
@@ -356,6 +365,7 @@ export function createMcpHandler({
         return toolSuccess({
           query,
           workArea: workArea || null,
+          engineerMode: true,
           count: chunks.length,
           documents: chunks.map((c) => ({
             chunkId: c.chunkId,
@@ -383,7 +393,7 @@ export function createMcpHandler({
           question,
           workArea,
           articleLimit: 5,
-          documentLimit: 6,
+          documentLimit: isEngineer ? 6 : 0,
           postLimit: 4
         });
 
@@ -431,6 +441,7 @@ export function createMcpHandler({
           ...result,
           question,
           workArea: workArea || null,
+          engineerMode: Boolean(isEngineer),
           researchMode: 'deep',
           webSearchUsed: true,
           webCached,
@@ -492,7 +503,7 @@ export function createMcpHandler({
     return null;
   }
 
-  async function processRpcMessage(msg, sessionId) {
+  async function processRpcMessage(msg, sessionId, { isEngineer = false } = {}) {
     if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       return { response: jsonRpcError(msg?.id ?? null, -32600, 'Invalid JSON-RPC 2.0 request.') };
     }
@@ -540,7 +551,7 @@ export function createMcpHandler({
 
     if (method === 'tools/call') {
       const toolName = typeof params?.name === 'string' ? params.name : '';
-      const result = await callTool(toolName, params?.arguments);
+      const result = await callTool(toolName, params?.arguments, { isEngineer });
       if (result === null) {
         return {
           response: isNotification ? null : jsonRpcError(id, -32601, `Unknown tool: ${toolName}`)
@@ -575,7 +586,7 @@ export function createMcpHandler({
     };
   }
 
-  return async function handleMcp(req, res, { readJsonBody, sendJson, corsHeaders }) {
+  return async function handleMcp(req, res, { readJsonBody, sendJson, corsHeaders, isEngineer = false }) {
     const incomingSessionId = String(req.headers['mcp-session-id'] || '').trim();
     if (incomingSessionId && sessions.has(incomingSessionId)) {
       sessions.get(incomingSessionId).lastSeen = Date.now();
@@ -588,6 +599,7 @@ export function createMcpHandler({
         transport: 'streamable-http',
         protocolVersion: MCP_PROTOCOL_VERSION,
         serverInfo: MCP_SERVER_INFO,
+        engineerMode: Boolean(isEngineer),
         tools: MCP_TOOLS.map((t) => t.name),
         resources: MCP_RESOURCES.map((r) => r.uri)
       };
@@ -638,7 +650,7 @@ export function createMcpHandler({
       const responses = [];
       let assignedSessionId = incomingSessionId;
       for (const item of body) {
-        const outcome = await processRpcMessage(item, assignedSessionId);
+        const outcome = await processRpcMessage(item, assignedSessionId, { isEngineer });
         if (outcome.sessionId) assignedSessionId = outcome.sessionId;
         if (outcome.response) responses.push(outcome.response);
       }
@@ -652,7 +664,7 @@ export function createMcpHandler({
       return;
     }
 
-    const outcome = await processRpcMessage(body, incomingSessionId);
+    const outcome = await processRpcMessage(body, incomingSessionId, { isEngineer });
     const assignedSessionId = outcome.sessionId || incomingSessionId;
     const extraHeaders = assignedSessionId ? { 'mcp-session-id': assignedSessionId } : {};
 
