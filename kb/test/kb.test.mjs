@@ -255,7 +255,7 @@ test('TACHOS phpBB bridge enforces read-only non-AI boards, relays AI-board repl
   assert.equal(notif.status, 202);
 
   const tools = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.equal(tools.json.result.tools.length, 7);
+  assert.equal(tools.json.result.tools.length, 9);
 
   const searchCall = await rpc({
     jsonrpc: '2.0',
