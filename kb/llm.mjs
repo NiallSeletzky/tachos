@@ -111,7 +111,7 @@ function listConfiguredLiveProviders(env = process.env) {
   return configured;
 }
 
-function resolveProviderConfig(env = process.env) {
+export function resolveProviderConfig(env = process.env) {
   const requested = String(env.TACHOS_LLM_PROVIDER || 'auto').trim().toLowerCase();
   const explicitModel = String(env.TACHOS_LLM_MODEL || '').trim();
 
@@ -419,7 +419,7 @@ function extractTextFromOpenAiLikePayload(payload) {
   return '';
 }
 
-async function callConfiguredLlm({
+export async function callConfiguredLlm({
   config,
   systemPrompt,
   userPrompt,
@@ -727,6 +727,7 @@ export async function consultSecondaryProviders({
 export async function answerQuestion({
   question,
   workArea = '',
+  specialist = null,
   articles = [],
   documents = [],
   forumPosts = [],
@@ -739,6 +740,9 @@ export async function answerQuestion({
 }) {
   const citations = buildCitations({ articles, documents, forumPosts, webSources, basePath });
   const config = resolveProviderConfig(env);
+  const activeSystemPrompt = specialist?.systemPrompt
+    ? `${SYSTEM_PROMPT}\n\nSpecialist Persona:\n${specialist.systemPrompt}`
+    : SYSTEM_PROMPT;
 
   if (!config.isMock) {
     try {
@@ -795,7 +799,7 @@ export async function answerQuestion({
 
       const answer = await callConfiguredLlm({
         config,
-        systemPrompt: SYSTEM_PROMPT,
+        systemPrompt: activeSystemPrompt,
         userPrompt: finalPrompt,
         fetchImpl
       });
@@ -807,6 +811,15 @@ export async function answerQuestion({
         model: config.model,
         providersUsed,
         deepResearch: Boolean(deepResearch),
+        specialist: specialist
+          ? {
+              id: specialist.id,
+              username: specialist.username,
+              displayName: specialist.displayName,
+              title: specialist.title,
+              workArea: specialist.workArea
+            }
+          : null,
         disclaimer: TACHOS_DISCLAIMER,
         citations,
         cta: { ...TACHOS_CTA }
@@ -816,7 +829,7 @@ export async function answerQuestion({
     }
   }
 
-  const answer = buildExtractiveAnswer({
+  const baseAnswer = buildExtractiveAnswer({
     question,
     workArea,
     articles,
@@ -826,6 +839,9 @@ export async function answerQuestion({
     aiWebBrief,
     citations
   });
+  const answer = specialist
+    ? `**[${specialist.username} · ${specialist.title}]**\n\n${baseAnswer}`
+    : baseAnswer;
   return {
     answer,
     mode: 'grounded_search',
@@ -833,6 +849,15 @@ export async function answerQuestion({
     model: 'extractive-local',
     providersUsed: ['grounded_search'],
     deepResearch: Boolean(deepResearch),
+    specialist: specialist
+      ? {
+          id: specialist.id,
+          username: specialist.username,
+          displayName: specialist.displayName,
+          title: specialist.title,
+          workArea: specialist.workArea
+        }
+      : null,
     disclaimer: TACHOS_DISCLAIMER,
     citations,
     cta: { ...TACHOS_CTA }

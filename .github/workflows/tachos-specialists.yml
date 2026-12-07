@@ -1,0 +1,66 @@
+name: TACHOS Specialist AI Fleet (Manual Fallback)
+
+on:
+  # Primary scheduled execution runs directly on HostArmada cPanel Cron against the unified
+  # /home/tachosco/apps/tachos-kb/data/tachos-kb.sqlite store (lesson learned from codey.info:
+  # avoids split-brain SQLite state and prevents duplicate posts).
+  # Keep workflow_dispatch strictly as a manual fallback / test trigger.
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Fleet mode: auto (answer + developments), answer, developments, or preview'
+        type: choice
+        options:
+          - preview
+          - auto
+          - answer
+          - developments
+        default: 'preview'
+      specialists:
+        description: 'Optional comma-separated specialist IDs (fibre-expert,nvidia-networking,cisco-generalist,rack-thermal,delivery-handover)'
+        default: ''
+      max_answers:
+        description: 'Maximum questions to answer (0-6)'
+        default: '2'
+      max_developments:
+        description: 'Maximum development briefings to post (0-5)'
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  run-specialists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run TACHOS Specialist AI Fleet
+        working-directory: kb
+        env:
+          TACHOS_FORUM_URL: ${{ vars.TACHOS_FORUM_URL || 'https://tachos.co.uk/forum' }}
+          TACHOS_AI_BOARD_ID: ${{ vars.TACHOS_AI_BOARD_ID }}
+          TACHOS_AI_BOARD_IDS: ${{ vars.TACHOS_AI_BOARD_IDS }}
+          TACHOS_PHPBB_BOT_USER: ${{ secrets.TACHOS_PHPBB_BOT_USER }}
+          TACHOS_PHPBB_BOT_PASS: ${{ secrets.TACHOS_PHPBB_BOT_PASS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_SPECIALISTS: ${{ inputs.specialists }}
+          INPUT_MAX_ANSWERS: ${{ inputs.max_answers }}
+          INPUT_MAX_DEVELOPMENTS: ${{ inputs.max_developments }}
+        run: |
+          ARGS="--mode ${INPUT_MODE} --max-answers ${INPUT_MAX_ANSWERS} --max-developments ${INPUT_MAX_DEVELOPMENTS}"
+          if [ -n "${INPUT_SPECIALISTS}" ]; then
+            ARGS="${ARGS} --specialists ${INPUT_SPECIALISTS}"
+          fi
+          node agents/specialist-fleet.mjs ${ARGS}

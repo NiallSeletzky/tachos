@@ -42,12 +42,23 @@ const TIER1_DOMAINS = new Set([
   'bicsi.org',
   'ashrae.org',
   'thefoa.org',
-  'tiaonline.org'
+  'tiaonline.org',
+  'ethernetalliance.org',
+  'infinibandta.org',
+  'ultraethernet.org',
+  'optica.org'
 ]);
 
 const TIER2_DOMAINS = new Set([
   'cisco.com',
+  'blogs.cisco.com',
+  'nvidia.com',
+  'docs.nvidia.com',
+  'networking-docs.nvidia.com',
+  'developer.nvidia.com',
   'datacenterdynamics.com',
+  'lightwaveonline.com',
+  'ofcconference.org',
   'apnic.net',
   'cloudflare.com',
   'juniper.net',

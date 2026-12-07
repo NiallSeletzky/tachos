@@ -790,6 +790,7 @@
      ========================================================================= */
   const askForm = document.getElementById('kb-ask-form');
   const askInput = document.getElementById('kb-ask-input');
+  const askSpecialistSelect = document.getElementById('kb-ask-specialist');
   const askWorkArea = document.getElementById('kb-ask-work-area');
   const askWebResearchToggle = document.getElementById('kb-ask-web-research');
   const askSubmitBtn = document.getElementById('kb-ask-submit');
@@ -952,11 +953,15 @@
     const bodyEl = el('div', { className: 'kb-answer__body' });
     appendParagraphs(bodyEl, payload.answer || 'No answer returned.');
 
+    const headingText = payload.specialist && payload.specialist.username
+      ? `✦ ${payload.specialist.username} · ${payload.specialist.title || 'Technical Specialist'}`
+      : 'Technical Assistant Response';
+
     askResultBox.appendChild(
       el(
         'div',
         { className: 'kb-answer__top' },
-        el('h4', { className: 'kb-answer__heading', textContent: 'Technical Assistant Response' }),
+        el('h4', { className: 'kb-answer__heading', textContent: headingText }),
         el('span', { className: 'kb-answer__mode', textContent: modeLabel })
       )
     );
@@ -1107,6 +1112,7 @@
 
     const question = askInput.value.trim();
     const workArea = askWorkArea ? askWorkArea.value : '';
+    const specialist = askSpecialistSelect ? askSpecialistSelect.value : 'auto';
     const includeWebResearch = askWebResearchToggle ? Boolean(askWebResearchToggle.checked) : true;
     if (!question) {
       askInput.focus();
@@ -1122,22 +1128,28 @@
       el('p', {
         className: 'kb-answer__cta-text',
         textContent: includeWebResearch
-          ? 'Searching TACHOS guides, Technical Library, forum threads, and live authoritative web sources…'
-          : 'Searching TACHOS verified engineering guides, Technical Library, and technical discussions…'
+          ? 'Consulting TACHOS AI Specialist across Five Works guides, Technical Library, forum threads, and live internet sources…'
+          : 'Consulting TACHOS AI Specialist across verified guides, Technical Library, and forum threads…'
       })
     );
 
     const requestBody = {
       question,
+      specialist: specialist || 'auto',
       webSearch: includeWebResearch,
       deepResearch: includeWebResearch,
       mode: includeWebResearch ? 'deep' : 'standard'
     };
     if (workArea) requestBody.workArea = workArea;
 
+    const endpoint =
+      specialist && specialist !== 'auto'
+        ? `${API_BASE}/specialists/${encodeURIComponent(specialist)}/ask`
+        : `${API_BASE}/ask`;
+
     try {
       const data = await fetchJson(
-        `${API_BASE}/ask`,
+        endpoint,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1152,7 +1164,7 @@
     } finally {
       if (askSubmitBtn) {
         askSubmitBtn.disabled = false;
-        askSubmitBtn.textContent = 'Ask Technical Assistant';
+        askSubmitBtn.textContent = 'Ask Specialist';
       }
     }
   }
@@ -1168,24 +1180,289 @@
       if (askWorkArea && chip.dataset.kbWorkArea !== undefined) {
         askWorkArea.value = chip.dataset.kbWorkArea;
       }
+      if (askSpecialistSelect && chip.dataset.kbSpecialist !== undefined) {
+        askSpecialistSelect.value = chip.dataset.kbSpecialist;
+      }
       handleAskSubmit(null);
     });
   }
 
   /* =========================================================================
-     3. Native Technical Community Forum (#forum & #tachos-thread-drawer)
+     3. Native Technical Community Forum, Specialist Desk & Dual-Mode phpBB
      ========================================================================= */
   const forumLiveStatus = document.getElementById('forum-live-status');
   const forumBoardFilters = document.getElementById('forum-board-filters');
   const forumControlsBar = document.getElementById('forum-controls-bar');
   const forumTopicsGrid = document.getElementById('forum-topics-grid');
   const forumFallback = document.getElementById('forum-fallback');
+  const forumSpecialistsGrid = document.getElementById('forum-specialists-grid');
+
+  const forumNativeWrap = document.getElementById('forum-native-wrap');
+  const forumEmbedWrap = document.getElementById('forum-embed-wrap');
+  const forumModeNativeBtn = document.getElementById('forum-mode-native');
+  const forumModeEmbedBtn = document.getElementById('forum-mode-embed');
+  const forumEmbedFrame = document.getElementById('forum-embed-frame');
+  const forumEmbedReloadBtn = document.getElementById('forum-embed-reload');
+  const forumEmbedToNativeBtn = document.getElementById('forum-embed-to-native');
+
+  const newTopicToggleBtn = document.getElementById('forum-new-topic-toggle');
+  const newTopicPanel = document.getElementById('forum-new-topic-panel');
+  const newTopicForm = document.getElementById('forum-new-topic-form');
+  const newTopicCancelBtn = document.getElementById('forum-new-topic-cancel');
+  const newTopicCancelBottomBtn = document.getElementById('forum-new-topic-cancel-bottom');
+  const newTopicAuthorInput = document.getElementById('forum-topic-author');
+  const newTopicSpecialistSelect = document.getElementById('forum-topic-specialist');
+  const newTopicSubjectInput = document.getElementById('forum-topic-subject');
+  const newTopicMessageInput = document.getElementById('forum-topic-message');
+  const newTopicAskAiCheckbox = document.getElementById('forum-topic-ask-ai');
+  const newTopicSubmitBtn = document.getElementById('forum-new-topic-submit');
+  const newTopicStatus = document.getElementById('forum-new-topic-status');
 
   const threadBackdrop = document.getElementById('tachos-thread-drawer');
   const threadMeta = document.getElementById('thread-drawer-meta');
   const threadTitle = document.getElementById('thread-drawer-title');
   const threadBody = document.getElementById('thread-drawer-body');
   const threadFooter = document.getElementById('thread-drawer-footer');
+
+  const SEEDED_SPECIALISTS = [
+    {
+      id: 'fibre-expert',
+      username: 'FibreOptics_AI',
+      shortName: 'Fibre Expert',
+      title: 'Optical Fibre & Cabling Specialist',
+      workArea: 'cabling',
+      summary: 'OS2/OM4/OM5, MPO-12/16 polarity, 400G/800G/1.6T optics, IEC 61300-3-35 & ISO/IEC 14763-3 testing.',
+      samplePrompt: 'What MPO-12/16 polarity, IEC 61300-3-35 cleanliness, and ISO/IEC 14763-3 checks apply to 800G OS2 trunks?',
+      stats: { developments: 0, answers: 0, apiQueries: 0 }
+    },
+    {
+      id: 'nvidia-networking',
+      username: 'NvidiaNet_AI',
+      shortName: 'NVIDIA Networking',
+      title: 'NVIDIA AI Fabric & InfiniBand Specialist',
+      workArea: 'network',
+      summary: 'Spectrum-X / Spectrum-X800 RoCEv2, Quantum-X800 InfiniBand, ConnectX-8, BlueField-3/4, DOCA & LinkX.',
+      samplePrompt: 'How do NVIDIA Spectrum-X Multiplane Ethernet (RoCEv2 + Adaptive Routing) and Quantum-X800 InfiniBand compare for GPU rails?',
+      stats: { developments: 0, answers: 0, apiQueries: 0 }
+    },
+    {
+      id: 'cisco-generalist',
+      username: 'CiscoOps_AI',
+      shortName: 'Cisco Generalist',
+      title: 'Cisco Enterprise & DC Networking Generalist',
+      workArea: 'network',
+      summary: 'Nexus 9000 / Nexus One, Silicon One, NX-OS, SONiC, IOS-XE, BGP EVPN-VXLAN, vPC, HyperFabric & PSIRT.',
+      samplePrompt: 'What pre-checks and rollback gates should be verified before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?',
+      stats: { developments: 0, answers: 0, apiQueries: 0 }
+    },
+    {
+      id: 'rack-thermal',
+      username: 'RackThermal_AI',
+      shortName: 'Rack & Cooling',
+      title: 'High-Density Rack, Power & Liquid Cooling Specialist',
+      workArea: 'rack-stack',
+      summary: 'High-density GPU cabinets, 3-phase PDU/busway balance, DLC/RDHx liquid cooling, ASHRAE TC 9.9 & NetBotz.',
+      samplePrompt: 'What physical, electrical, and liquid-cooling readiness checks are required before energising a 60 kW+ GPU rack?',
+      stats: { developments: 0, answers: 0, apiQueries: 0 }
+    },
+    {
+      id: 'delivery-handover',
+      username: 'DeliveryQA_AI',
+      shortName: 'Delivery & Handover',
+      title: 'Project Delivery, Standards & Handover Specialist',
+      workArea: 'project-delivery',
+      summary: 'BICSI Essentials (2019), ISO/IEC 22237, readiness gates, change control, IST/SAT & audit-ready handovers.',
+      samplePrompt: 'What deliverables and evidence belong in an audit-ready data-centre handover pack under BICSI closeout principles?',
+      stats: { developments: 0, answers: 0, apiQueries: 0 }
+    }
+  ];
+
+  function renderSpecialistsGrid(list) {
+    if (!forumSpecialistsGrid) return;
+    forumSpecialistsGrid.replaceChildren();
+    const items = Array.isArray(list) && list.length ? list : SEEDED_SPECIALISTS;
+
+    for (const spec of items) {
+      const stats = spec.stats || {};
+      const postsTotal = (Number(stats.developments) || 0) + (Number(stats.answers) || 0);
+      const statText =
+        postsTotal > 0
+          ? `${stats.developments || 0} briefings · ${stats.answers || 0} answers`
+          : 'Internet + KB grounded';
+
+      const card = el(
+        'button',
+        {
+          type: 'button',
+          className: 'tk-specialist-card',
+          'aria-label': `Ask ${spec.username} (${spec.title})`,
+          onClick: () => {
+            if (askSpecialistSelect) askSpecialistSelect.value = spec.id;
+            if (askWorkArea && spec.workArea) askWorkArea.value = spec.workArea;
+            if (askInput) {
+              askInput.value = spec.samplePrompt || '';
+              askInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              askInput.focus();
+            }
+          }
+        },
+        el(
+          'div',
+          { className: 'tk-specialist-card__top' },
+          el('span', { className: 'tk-specialist-card__name', textContent: `✦ ${spec.username}` }),
+          el('span', { className: 'tk-badge tk-badge--work', textContent: spec.shortName || 'Specialist' })
+        ),
+        el('p', { className: 'tk-specialist-card__title', textContent: spec.title }),
+        el('p', { className: 'tk-specialist-card__summary', textContent: spec.summary }),
+        el(
+          'div',
+          { className: 'tk-specialist-card__foot' },
+          el('span', { textContent: statText }),
+          el('span', { className: 'tk-specialist-card__cta', textContent: 'Ask →' })
+        )
+      );
+      forumSpecialistsGrid.appendChild(card);
+    }
+  }
+
+  async function loadSpecialists() {
+    renderSpecialistsGrid(SEEDED_SPECIALISTS);
+    try {
+      const data = await fetchJson(`${API_BASE}/specialists`, {}, 6000);
+      if (data && Array.isArray(data.specialists) && data.specialists.length) {
+        renderSpecialistsGrid(data.specialists);
+      }
+    } catch (_) {
+      /* Seeded specialist cards remain visible when /kb/ is offline */
+    }
+  }
+
+  function setForumMode(mode) {
+    const isEmbed = mode === 'embed';
+    if (forumNativeWrap) forumNativeWrap.hidden = isEmbed;
+    if (forumEmbedWrap) forumEmbedWrap.hidden = !isEmbed;
+    if (forumModeNativeBtn) {
+      forumModeNativeBtn.classList.toggle('is-active', !isEmbed);
+      forumModeNativeBtn.setAttribute('aria-pressed', isEmbed ? 'false' : 'true');
+    }
+    if (forumModeEmbedBtn) {
+      forumModeEmbedBtn.classList.toggle('is-active', isEmbed);
+      forumModeEmbedBtn.setAttribute('aria-pressed', isEmbed ? 'true' : 'false');
+    }
+    if (isEmbed && forumEmbedFrame && !forumEmbedFrame.getAttribute('src')) {
+      forumEmbedFrame.setAttribute('src', '/forum/index.php');
+    }
+  }
+
+  if (forumModeNativeBtn) {
+    forumModeNativeBtn.addEventListener('click', () => setForumMode('native'));
+  }
+  if (forumModeEmbedBtn) {
+    forumModeEmbedBtn.addEventListener('click', () => setForumMode('embed'));
+  }
+  if (forumEmbedToNativeBtn) {
+    forumEmbedToNativeBtn.addEventListener('click', () => setForumMode('native'));
+  }
+  if (forumEmbedReloadBtn && forumEmbedFrame) {
+    forumEmbedReloadBtn.addEventListener('click', () => {
+      forumEmbedFrame.setAttribute('src', `/forum/index.php?r=${Date.now()}`);
+    });
+  }
+
+  function setComposerOpen(open) {
+    if (!newTopicPanel || !newTopicToggleBtn) return;
+    newTopicPanel.hidden = !open;
+    newTopicToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      setForumMode('native');
+      if (newTopicSubjectInput) newTopicSubjectInput.focus();
+    }
+  }
+
+  if (newTopicToggleBtn) {
+    newTopicToggleBtn.addEventListener('click', () => {
+      setComposerOpen(newTopicPanel ? newTopicPanel.hidden : true);
+    });
+  }
+  if (newTopicCancelBtn) {
+    newTopicCancelBtn.addEventListener('click', () => setComposerOpen(false));
+  }
+  if (newTopicCancelBottomBtn) {
+    newTopicCancelBottomBtn.addEventListener('click', () => setComposerOpen(false));
+  }
+
+  if (newTopicForm) {
+    newTopicForm.addEventListener('submit', async (evt) => {
+      evt.preventDefault();
+      if (!newTopicStatus) return;
+
+      const authorName = newTopicAuthorInput ? newTopicAuthorInput.value.trim() : '';
+      const subject = newTopicSubjectInput ? newTopicSubjectInput.value.trim() : '';
+      const message = newTopicMessageInput ? newTopicMessageInput.value.trim() : '';
+      const specialist = newTopicSpecialistSelect ? newTopicSpecialistSelect.value : 'auto';
+      const askSpecialistFlag = newTopicAskAiCheckbox ? Boolean(newTopicAskAiCheckbox.checked) : true;
+
+      if (!authorName || subject.length < 4 || message.length < 5) {
+        newTopicStatus.replaceChildren(
+          el('div', {
+            className: 'tk-status-box tk-status-box--error',
+            textContent: 'Please provide your name, a subject (min 4 chars), and technical details (min 5 chars).'
+          })
+        );
+        return;
+      }
+
+      if (newTopicSubmitBtn) {
+        newTopicSubmitBtn.disabled = true;
+        newTopicSubmitBtn.textContent = askSpecialistFlag ? 'Publishing & consulting specialist…' : 'Publishing…';
+      }
+      newTopicStatus.replaceChildren();
+
+      try {
+        const res = await fetchJson(
+          `${API_BASE}/forum/topics`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              authorName,
+              subject,
+              message,
+              specialist,
+              askSpecialist: askSpecialistFlag
+            })
+          },
+          25000
+        );
+        if (res && res.ok) {
+          newTopicForm.reset();
+          setComposerOpen(false);
+          loadForumTopics(state.selectedBoardId);
+          loadSpecialists();
+          if (res.topic) {
+            renderForumThread(res.topic);
+            openDrawer(threadBackdrop, newTopicToggleBtn);
+          }
+        } else {
+          throw new Error((res && res.message) || 'Could not publish question right now.');
+        }
+      } catch (err) {
+        newTopicStatus.replaceChildren(
+          el(
+            'div',
+            { className: 'tk-status-box tk-status-box--fallback' },
+            `${(err && err.message) || 'Live forum relay unavailable.'} `,
+            el('a', { href: '/forum/', textContent: 'Post directly in phpBB ↗' })
+          )
+        );
+      } finally {
+        if (newTopicSubmitBtn) {
+          newTopicSubmitBtn.disabled = false;
+          newTopicSubmitBtn.textContent = 'Publish to Forum';
+        }
+      }
+    });
+  }
 
   function renderForumBoardFilters() {
     if (!forumBoardFilters || !forumControlsBar) return;
@@ -1335,10 +1612,19 @@
   }
 
   function isAiAuthor(post) {
+    if (post.isAiAssistant || post.specialistId) return true;
     const kind = String(post.authorKind || '').toLowerCase();
     if (kind === 'ai' || kind === 'assistant' || kind === 'bot' || post.viaTavern) return true;
     const name = String(post.displayAuthor || post.author || '').toLowerCase();
-    return name.includes('assistant') || name.includes('tachos ai');
+    return name.includes('assistant') || name.includes('tachos ai') || name.endsWith('_ai');
+  }
+
+  function specialistBadgeLabel(post) {
+    if (post.specialistId) {
+      const match = SEEDED_SPECIALISTS.find((s) => s.id === post.specialistId);
+      if (match) return `✦ ${match.shortName} AI`;
+    }
+    return '✦ AI Technical Specialist';
   }
 
   function renderForumThread(topic) {
@@ -1366,7 +1652,7 @@
         const authorLabel = post.displayAuthor || post.author || 'Community Member';
         const badge = el('span', {
           className: ai ? 'tk-badge tk-badge--verified' : 'tk-badge tk-badge--community',
-          textContent: ai ? '✦ AI Technical Assistant' : 'Engineer / Community'
+          textContent: ai ? specialistBadgeLabel(post) : 'Engineer / Community'
         });
 
         const bodyEl = el('div', { className: 'tk-post__body' });
@@ -1767,5 +2053,6 @@
   syncFilterButtons();
   loadKbStatus();
   loadArticles();
+  loadSpecialists();
   loadForumTopics('');
 })();

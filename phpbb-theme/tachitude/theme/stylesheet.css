@@ -1,0 +1,11 @@
+/*  phpBB3 Style Sheet
+    --------------------------------------------------------------
+    Style name:       TACHOS Tachitude
+    Based on style:   prosilver (phpBB 3.3 default style)
+    Original author:  Tom Beddard ( http://www.subblue.com/ )
+    Modified by:      TACHOS LTD ( https://tachos.co.uk/ )
+    --------------------------------------------------------------
+*/
+
+@import url("../../prosilver/theme/stylesheet.css");
+@import url("./tachitude.css?v=1");
