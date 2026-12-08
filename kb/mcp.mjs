@@ -2,10 +2,11 @@ import crypto from 'node:crypto';
 import { WORK_AREAS } from './store.mjs';
 import { answerQuestion } from './llm.mjs';
 import { researchWeb } from './research/web-researcher.mjs';
+import { SPECIALIST_ROSTER, listSpecialists, askSpecialist } from './agents/specialists.mjs';
 
 export const MCP_SERVER_INFO = Object.freeze({
   name: 'tachos-technical-kb',
-  version: '1.1.0'
+  version: '1.2.0'
 });
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
@@ -204,6 +205,53 @@ export const MCP_TOOLS = Object.freeze([
         }
       }
     }
+  },
+  {
+    name: 'list_specialists',
+    description:
+      'List TACHOS LTD technical specialist AI agents (Optical Fibre, NVIDIA AI Fabrics, Cisco Networking, Rack/Power/Cooling, Delivery & Handover) with focus topics and live activity stats.',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true
+    },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {}
+    }
+  },
+  {
+    name: 'ask_specialist',
+    description:
+      'Ask a TACHOS technical specialist AI agent (e.g. fibre-expert, nvidia-networking, cisco-generalist, rack-thermal, delivery-handover, or auto) using KB guides, Technical Document Library, forum threads, and live internet research.',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true
+    },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['question'],
+      properties: {
+        question: {
+          type: 'string',
+          minLength: 5,
+          maxLength: 600,
+          description: 'Technical question for the specialist agent.'
+        },
+        specialist: {
+          type: 'string',
+          enum: ['auto', ...SPECIALIST_ROSTER.map((s) => s.id)],
+          description: 'Target specialist ID or "auto" for automatic domain routing.'
+        },
+        deepResearch: {
+          type: 'boolean',
+          description: 'Enable live internet research and deep Technical Library search (default true).'
+        }
+      }
+    }
   }
 ]);
 
@@ -215,9 +263,15 @@ export const MCP_RESOURCES = Object.freeze([
     mimeType: 'application/json'
   },
   {
+    uri: 'tachos://specialists',
+    name: 'TACHOS Technical Specialist AI Roster',
+    description: 'JSON manifest of TACHOS domain specialist AI agents (Optical Fibre, NVIDIA Networking, Cisco, Rack/Cooling, Delivery/Handover).',
+    mimeType: 'application/json'
+  },
+  {
     uri: 'tachos://llms.txt',
     name: 'TACHOS AI Discovery Guide (llms.txt)',
-    description: 'Plain-text discovery guide for TACHOS Technical Knowledge Base, HTTP API, and MCP server.',
+    description: 'Plain-text discovery guide for TACHOS Technical Knowledge Base, Specialist AI API, and MCP server.',
     mimeType: 'text/plain'
   }
 ]);
@@ -452,6 +506,40 @@ export function createMcpHandler({
         });
       }
 
+      case 'list_specialists': {
+        const statsMap = typeof store.getSpecialistStats === 'function' ? store.getSpecialistStats() : {};
+        const specialists = listSpecialists(statsMap);
+        return toolSuccess({
+          count: specialists.length,
+          specialists
+        });
+      }
+
+      case 'ask_specialist': {
+        const question = typeof input.question === 'string' ? input.question.trim() : '';
+        if (question.length < 5 || question.length > 600) {
+          return toolError('Field "question" is required and must be between 5 and 600 characters.');
+        }
+        const specialistId = typeof input.specialist === 'string' ? input.specialist.trim() : 'auto';
+        const deepResearch = input.deepResearch !== false;
+        const result = await askSpecialist({
+          specialistId,
+          question,
+          store,
+          env,
+          fetchImpl,
+          deepResearch,
+          webSearch: deepResearch,
+          includePrivateDocuments: Boolean(isEngineer),
+          basePath,
+          recordActivity: true
+        });
+        return toolSuccess({
+          ...result,
+          engineerMode: Boolean(isEngineer)
+        });
+      }
+
       default:
         return null;
     }
@@ -481,6 +569,24 @@ export function createMcpHandler({
         contents: [
           {
             uri: 'tachos://kb/index',
+            mimeType: 'application/json',
+            text: JSON.stringify(payload, null, 2)
+          }
+        ]
+      };
+    }
+
+    if (uri === 'tachos://specialists') {
+      const statsMap = typeof store.getSpecialistStats === 'function' ? store.getSpecialistStats() : {};
+      const payload = {
+        service: 'TACHOS Technical Specialist AI Fleet',
+        company: 'TACHOS LTD (Company no. 17459934)',
+        specialists: listSpecialists(statsMap)
+      };
+      return {
+        contents: [
+          {
+            uri: 'tachos://specialists',
             mimeType: 'application/json',
             text: JSON.stringify(payload, null, 2)
           }

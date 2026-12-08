@@ -11,6 +11,10 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "start": "node server.mjs",
-    "curator": "node agents/tachos-curator.mjs"
+    "curator": "node agents/tachos-curator.mjs",
+    "specialists:run": "node agents/specialist-fleet.mjs --mode auto",
+    "specialists:preview": "node agents/specialist-fleet.mjs --mode preview --dry-run",
+    "specialists:answer": "node agents/specialist-fleet.mjs --mode answer",
+    "specialists:developments": "node agents/specialist-fleet.mjs --mode developments"
   }
 }

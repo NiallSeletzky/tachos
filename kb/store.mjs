@@ -792,6 +792,26 @@ export class TachosKbStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_web_research_cache_expires ON web_research_cache(expires_at);
+
+      CREATE TABLE IF NOT EXISTS specialist_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        specialist_id TEXT NOT NULL,
+        action_type TEXT NOT NULL CHECK (action_type IN ('development', 'answer', 'api_query')),
+        board_id TEXT NOT NULL DEFAULT '',
+        topic_id TEXT NOT NULL DEFAULT '',
+        post_id TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        source_url_hash TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        provider TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_specialist_activity_specialist ON specialist_activity(specialist_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_specialist_activity_url_hash ON specialist_activity(source_url_hash);
+      CREATE INDEX IF NOT EXISTS idx_specialist_activity_topic_post ON specialist_activity(topic_id, post_id, specialist_id);
     `);
 
     try {
@@ -860,6 +880,13 @@ export class TachosKbStore {
     const inquiries = this.db.prepare('SELECT COUNT(*) AS count FROM inquiries').get();
     const documents = this.db.prepare('SELECT COUNT(*) AS count FROM kb_documents').get();
     const documentChunks = this.db.prepare('SELECT COUNT(*) AS count FROM kb_chunks').get();
+    const specialistCounts = this.db.prepare(`
+      SELECT
+        SUM(CASE WHEN action_type = 'development' THEN 1 ELSE 0 END) AS developments,
+        SUM(CASE WHEN action_type = 'answer' THEN 1 ELSE 0 END) AS answers,
+        SUM(CASE WHEN action_type = 'api_query' THEN 1 ELSE 0 END) AS api_queries
+      FROM specialist_activity
+    `).get();
     return {
       articles: Number(articleCounts?.total ?? 0),
       verifiedArticles: Number(articleCounts?.verified ?? 0),
@@ -868,7 +895,10 @@ export class TachosKbStore {
       forumPosts: Number(forumPosts?.count ?? 0),
       inquiries: Number(inquiries?.count ?? 0),
       documents: Number(documents?.count ?? 0),
-      documentChunks: Number(documentChunks?.count ?? 0)
+      documentChunks: Number(documentChunks?.count ?? 0),
+      specialistDevelopments: Number(specialistCounts?.developments ?? 0),
+      specialistAnswers: Number(specialistCounts?.answers ?? 0),
+      specialistApiQueries: Number(specialistCounts?.api_queries ?? 0)
     };
   }
 
@@ -1675,6 +1705,148 @@ export class TachosKbStore {
   recordCuratorRun(summary) {
     const now = new Date().toISOString();
     this.db.prepare('INSERT INTO curator_runs (ran_at, summary_json) VALUES (?, ?)').run(now, JSON.stringify(summary));
+  }
+
+  recordSpecialistActivity({
+    specialistId,
+    actionType,
+    boardId = '',
+    topicId = '',
+    postId = '',
+    sourceUrl = '',
+    subject = '',
+    summary = '',
+    provider = '',
+    model = ''
+  }) {
+    const cleanId = String(specialistId || '').trim();
+    const cleanAction = ['development', 'answer', 'api_query'].includes(actionType) ? actionType : 'api_query';
+    const cleanUrl = String(sourceUrl || '').trim();
+    const urlHash = cleanUrl
+      ? crypto.createHash('sha256').update(cleanUrl.toLowerCase()).digest('hex').slice(0, 32)
+      : '';
+    const now = new Date().toISOString();
+    const res = this.db.prepare(`
+      INSERT INTO specialist_activity (
+        specialist_id, action_type, board_id, topic_id, post_id,
+        source_url, source_url_hash, subject, summary, provider, model, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      cleanId,
+      cleanAction,
+      String(boardId || ''),
+      String(topicId || ''),
+      String(postId || ''),
+      cleanUrl,
+      urlHash,
+      String(subject || '').slice(0, 240),
+      String(summary || '').slice(0, 600),
+      String(provider || ''),
+      String(model || ''),
+      now
+    );
+    return {
+      id: Number(res.lastInsertRowid),
+      specialistId: cleanId,
+      actionType: cleanAction,
+      boardId: String(boardId || ''),
+      topicId: String(topicId || ''),
+      postId: String(postId || ''),
+      sourceUrl: cleanUrl,
+      subject: String(subject || '').slice(0, 240),
+      summary: String(summary || '').slice(0, 600),
+      provider: String(provider || ''),
+      model: String(model || ''),
+      createdAt: now
+    };
+  }
+
+  hasPostedDevelopmentUrl(sourceUrl) {
+    const cleanUrl = String(sourceUrl || '').trim();
+    if (!cleanUrl) return false;
+    const urlHash = crypto.createHash('sha256').update(cleanUrl.toLowerCase()).digest('hex').slice(0, 32);
+    const row = this.db
+      .prepare("SELECT id FROM specialist_activity WHERE action_type = 'development' AND source_url_hash = ? LIMIT 1")
+      .get(urlHash);
+    return Boolean(row);
+  }
+
+  hasAnsweredForumPost(topicId, postId = '', specialistId = '') {
+    const tid = String(topicId || '').trim();
+    if (!tid) return false;
+    const pid = String(postId || '').trim();
+    const sid = String(specialistId || '').trim();
+    if (pid && sid) {
+      const row = this.db
+        .prepare("SELECT id FROM specialist_activity WHERE action_type = 'answer' AND topic_id = ? AND post_id = ? AND specialist_id = ? LIMIT 1")
+        .get(tid, pid, sid);
+      return Boolean(row);
+    }
+    if (pid) {
+      const row = this.db
+        .prepare("SELECT id FROM specialist_activity WHERE action_type = 'answer' AND topic_id = ? AND post_id = ? LIMIT 1")
+        .get(tid, pid);
+      return Boolean(row);
+    }
+    const row = this.db
+      .prepare("SELECT id FROM specialist_activity WHERE action_type = 'answer' AND topic_id = ? LIMIT 1")
+      .get(tid);
+    return Boolean(row);
+  }
+
+  listSpecialistActivity({ specialistId = '', actionType = '', limit = 30 } = {}) {
+    const clauses = [];
+    const params = [];
+    if (specialistId) {
+      clauses.push('specialist_id = ?');
+      params.push(String(specialistId));
+    }
+    if (actionType) {
+      clauses.push('action_type = ?');
+      params.push(String(actionType));
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const parsedLimit = Math.max(1, Math.min(Number(limit) || 30, 200));
+    const rows = this.db
+      .prepare(`SELECT * FROM specialist_activity ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ?`)
+      .all(...params, parsedLimit);
+    return rows.map((row) => ({
+      id: Number(row.id),
+      specialistId: row.specialist_id,
+      actionType: row.action_type,
+      boardId: row.board_id,
+      topicId: row.topic_id,
+      postId: row.post_id,
+      sourceUrl: row.source_url,
+      subject: row.subject,
+      summary: row.summary,
+      provider: row.provider,
+      model: row.model,
+      createdAt: row.created_at
+    }));
+  }
+
+  getSpecialistStats() {
+    const rows = this.db.prepare(`
+      SELECT
+        specialist_id,
+        SUM(CASE WHEN action_type = 'development' THEN 1 ELSE 0 END) AS developments,
+        SUM(CASE WHEN action_type = 'answer' THEN 1 ELSE 0 END) AS answers,
+        SUM(CASE WHEN action_type = 'api_query' THEN 1 ELSE 0 END) AS api_queries,
+        MAX(created_at) AS last_active_at
+      FROM specialist_activity
+      GROUP BY specialist_id
+    `).all();
+    const map = {};
+    for (const row of rows) {
+      map[row.specialist_id] = {
+        developments: Number(row.developments ?? 0),
+        answers: Number(row.answers ?? 0),
+        apiQueries: Number(row.api_queries ?? 0),
+        lastActiveAt: row.last_active_at || null
+      };
+    }
+    return map;
   }
 
   close() {

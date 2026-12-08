@@ -1277,10 +1277,213 @@ body.tk-modal-open {
 }
 
 /* ==========================================================================
+   4b. Specialist AI Desk, Dual-Mode Forum Controls & Question Composer
+   ========================================================================== */
+.kb-ask-form--specialist {
+  grid-template-columns: minmax(0, 1fr) 210px 185px auto;
+}
+
+.tachos-board__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tk-mode-tabs {
+  display: inline-flex;
+  background: var(--paper);
+  border: 1px solid var(--tk-rule);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.tk-mode-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 6px;
+  min-height: 36px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.tk-mode-tab.is-active {
+  background: var(--ink);
+  color: #fff;
+}
+
+.tk-mode-tab:not(.is-active):hover {
+  color: var(--teal);
+  background: var(--cream);
+}
+
+.tk-specialists-strip {
+  background: var(--paper);
+  border: 1px solid var(--tk-rule);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+
+.tk-specialists-strip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.tk-specialists-strip__label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.tk-specialists-strip__hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.tk-specialists-strip__hint code {
+  background: var(--cream);
+  border: 1px solid var(--tk-rule);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+
+.tk-specialists-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.tk-specialist-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  background: var(--cream);
+  border: 1px solid var(--tk-rule);
+  border-radius: 10px;
+  padding: 13px 14px;
+  color: var(--ink);
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.tk-specialist-card:hover {
+  border-color: var(--teal);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 16px rgb(25 39 51 / 7%);
+}
+
+.tk-specialist-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-specialist-card__name {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.tk-specialist-card__title {
+  margin: 0;
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: var(--teal);
+  line-height: 1.35;
+}
+
+.tk-specialist-card__summary {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.tk-specialist-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--tk-rule-soft);
+}
+
+.tk-specialist-card__cta {
+  color: var(--teal);
+  font-weight: 700;
+}
+
+.tk-composer-panel {
+  background: #fff;
+  border: 1px solid var(--tk-teal-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: var(--tk-shadow);
+}
+
+.tk-composer-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.tk-composer-panel__head h3 {
+  margin: 6px 0 0;
+  font-size: 1.12rem;
+  color: var(--ink);
+}
+
+.tk-phpbb-embed-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.tk-phpbb-embed-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
    5. Responsive Rules & Reduced Motion
    ========================================================================== */
+@media (max-width: 960px) {
+  .kb-ask-form--specialist {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kb-ask-form--specialist .kb-input {
+    grid-column: 1 / -1;
+  }
+  .kb-ask-form--specialist #kb-ask-submit {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 820px) {
-  .kb-ask-form {
+  .kb-ask-form,
+  .kb-ask-form--specialist {
     grid-template-columns: 1fr;
   }
 }
@@ -1299,7 +1502,8 @@ body.tk-modal-open {
     padding-inline: 14px;
   }
   .kb-grid,
-  .tachos-forum-list {
+  .tachos-forum-list,
+  .tk-specialists-grid {
     grid-template-columns: 1fr;
   }
   .tachos-forum-list {
@@ -1319,13 +1523,15 @@ body.tk-modal-open {
   .tk-btn,
   .kb-card,
   .forum-topic-card,
+  .tk-specialist-card,
   .kb-pill,
   .kb-prompt-chip,
   .kb-citation-card {
     transition: none;
   }
   .kb-card:hover,
-  .forum-topic-card:hover {
+  .forum-topic-card:hover,
+  .tk-specialist-card:hover {
     transform: none;
   }
 }

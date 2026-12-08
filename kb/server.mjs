@@ -11,6 +11,15 @@ import { createMcpHandler, MCP_RESOURCES, MCP_SERVER_INFO, MCP_TOOLS } from './m
 import { isAllowedTechnicalFile, classifyDocumentWorkArea, chunkText, sha256Hex } from './ingest/extractors.mjs';
 import { syncGoogleDrive, syncLocalFolder } from './ingest/gdrive-sync.mjs';
 import { researchWeb, getWebResearchCapabilities } from './research/web-researcher.mjs';
+import {
+  SPECIALIST_ROSTER,
+  getSpecialist,
+  listSpecialists,
+  routeQuestionToSpecialist,
+  askSpecialist,
+  formatSpecialistForumPost
+} from './agents/specialists.mjs';
+import { runSpecialistFleet, resolveSpecialistCredentials } from './agents/specialist-fleet.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -209,11 +218,17 @@ export function buildLlmsTxt({
     `- Read single KB guide: GET ${prefix}/api/v1/articles/:slug`,
     `- Ask citation-backed assistant: POST ${prefix}/api/v1/ask`,
     `- Deep technical research (KB + Forum + Live Web): POST ${prefix}/api/v1/research`,
+    `- List technical specialist AI agents: GET ${prefix}/api/v1/specialists`,
+    `- Query a specialist AI agent directly (or "auto"): POST ${prefix}/api/v1/specialists/:id/ask`,
     `- Browse technical forum boards: GET ${prefix}/api/v1/forum/boards`,
     `- Browse technical forum topics: GET ${prefix}/api/v1/forum/topics?boardId=&limit=`,
+    `- Post a technical question to an authorised AI board: POST ${prefix}/api/v1/forum/topics`,
     `- Read forum topic posts: GET ${prefix}/api/v1/forum/topics/:topicId`,
     `- Submit site survey / project inquiry: POST ${prefix}/api/v1/inquiries`,
     `- Private Technical Document Library (TACHOS Engineer auth required): GET ${prefix}/api/v1/documents`,
+    '',
+    '## Technical Specialist AI Agents',
+    ...SPECIALIST_ROSTER.map((s) => `- ${s.username} (${s.id}): ${s.title} — POST ${prefix}/api/v1/specialists/${s.id}/ask`),
     '',
     `## Remote MCP Server (Streamable HTTP — ${MCP_SERVER_INFO.name} v${MCP_SERVER_INFO.version})`,
     `- Endpoint: ${prefix}/mcp (supports POST, GET, DELETE)`,
@@ -243,6 +258,10 @@ export function createTachosKbServer(options = {}) {
   const publicOrigin = options.publicOrigin ?? env.TACHOS_PUBLIC_ORIGIN ?? 'https://tachos.co.uk';
   const corsOrigin = options.corsOrigin ?? env.TACHOS_CORS_ORIGIN ?? '*';
   const adminToken = options.adminToken ?? env.TACHOS_ADMIN_TOKEN ?? '';
+  const apiKeys = String(options.apiKeys ?? env.TACHOS_API_KEYS ?? '')
+    .split(/[\s,;]+/)
+    .map((k) => k.trim())
+    .filter(Boolean);
   const inquiryWebhookUrl = options.inquiryWebhookUrl ?? env.TACHOS_INQUIRY_WEBHOOK_URL ?? '';
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const publicDir = options.publicDir ?? path.join(__dirname, 'public');
@@ -253,8 +272,9 @@ export function createTachosKbServer(options = {}) {
 
   const forumBridge = options.forumBridge ?? createForumBridge({
     store,
-    forumBaseUrl: options.forumBaseUrl ?? env.TACHOS_FORUM_URL ?? 'https://tachos.co.uk/forum',
+    forumBaseUrl: options.forumBaseUrl ?? options.forumUrl ?? env.TACHOS_FORUM_URL ?? 'https://tachos.co.uk/forum',
     aiBoardId: options.aiBoardId ?? env.TACHOS_AI_BOARD_ID ?? '',
+    aiBoardIds: options.aiBoardIds ?? env.TACHOS_AI_BOARD_IDS ?? '',
     botUsername: options.botUsername ?? env.TACHOS_PHPBB_BOT_USER ?? '',
     botPassword: options.botPassword ?? env.TACHOS_PHPBB_BOT_PASS ?? '',
     cacheTtlMs: options.forumCacheTtlMs ?? 60_000,
@@ -267,6 +287,10 @@ export function createTachosKbServer(options = {}) {
   const askLimiter = createRateLimiter({
     windowMs: rateWindowMs,
     max: options.askRateLimitMax ?? (Number(env.TACHOS_ASK_RATE_LIMIT) || 20)
+  });
+  const apiKeyAskLimiter = createRateLimiter({
+    windowMs: rateWindowMs,
+    max: options.apiKeyRateLimitMax ?? (Number(env.TACHOS_API_KEY_RATE_LIMIT) || 120)
   });
   const inquiryLimiter = createRateLimiter({
     windowMs: rateWindowMs,
@@ -287,7 +311,7 @@ export function createTachosKbServer(options = {}) {
   const baseHeaders = {
     'access-control-allow-origin': corsOrigin,
     'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
-    'access-control-allow-headers': 'Content-Type, Authorization, Accept, Mcp-Session-Id',
+    'access-control-allow-headers': 'Content-Type, Authorization, X-API-Key, Accept, Mcp-Session-Id',
     'access-control-expose-headers': 'Mcp-Session-Id',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'strict-origin-when-cross-origin',
@@ -402,6 +426,31 @@ export function createTachosKbServer(options = {}) {
       return true;
     }
     return false;
+  }
+
+  function resolveApiKeyAuth(req) {
+    const rawHeaderKey = String(req.headers['x-api-key'] || '').trim();
+    const authHeader = String(req.headers.authorization || '');
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const provided = rawHeaderKey || (bearerMatch ? bearerMatch[1].trim() : '');
+    if (!provided) return { authenticated: false, keyId: null, isAdmin: false };
+    if (adminToken && timingSafeTokenEquals(provided, adminToken)) {
+      return { authenticated: true, keyId: 'admin', isAdmin: true };
+    }
+    for (let i = 0; i < apiKeys.length; i += 1) {
+      if (timingSafeTokenEquals(provided, apiKeys[i])) {
+        return { authenticated: true, keyId: `key_${i + 1}`, isAdmin: false };
+      }
+    }
+    return { authenticated: false, keyId: null, isAdmin: false, invalidProvided: Boolean(rawHeaderKey) };
+  }
+
+  function checkAskRateLimit(req) {
+    const keyAuth = resolveApiKeyAuth(req);
+    if (keyAuth.authenticated) {
+      return { ...apiKeyAskLimiter.check(`api:${keyAuth.keyId}`), apiAuthenticated: true };
+    }
+    return { ...askLimiter.check(getClientIp(req)), apiAuthenticated: false };
   }
 
   function requireAdminAuth(req, res) {
@@ -574,7 +623,170 @@ export function createTachosKbServer(options = {}) {
           engineerAuthConfigured: Boolean(engineerToken || adminToken),
           provider: getProviderInfo(env),
           webResearch: getWebResearchCapabilities(env),
+          specialists: listSpecialists(store.getSpecialistStats()),
+          forum: {
+            url: forumBridge.forumBaseUrl,
+            aiBoardId: forumBridge.aiBoardId,
+            aiBoardIds: forumBridge.aiBoardIds,
+            canCreateTopic: forumBridge.canPostToBoard()
+          },
           stats
+        });
+        return;
+      }
+
+      // 1b. GET /api/v1/specialists (Public specialist roster + live activity stats)
+      if (req.method === 'GET' && routePath === '/api/v1/specialists') {
+        const statsMap = store.getSpecialistStats();
+        const specialists = listSpecialists(statsMap);
+        const recentActivity = store.listSpecialistActivity({ limit: 15 });
+        sendJson(res, 200, {
+          count: specialists.length,
+          specialists,
+          recentActivity
+        });
+        return;
+      }
+
+      // 1c. POST /api/v1/specialists/run (Admin Bearer — trigger specialist fleet cycle)
+      if (req.method === 'POST' && routePath === '/api/v1/specialists/run') {
+        if (!requireAdminAuth(req, res)) return;
+        const body = await readJsonBody(req);
+        const mode = typeof body.mode === 'string' && body.mode.trim() ? body.mode.trim().toLowerCase() : 'auto';
+        const allowedModes = new Set(['auto', 'answer', 'developments', 'preview']);
+        if (!allowedModes.has(mode)) {
+          sendJson(res, 400, {
+            error: 'invalid_mode',
+            message: 'Field "mode" must be one of: auto, answer, developments, preview.'
+          });
+          return;
+        }
+        const summary = await runSpecialistFleet({
+          store,
+          forumBridge,
+          env,
+          fetchImpl,
+          mode,
+          dryRun: Boolean(body.dryRun || mode === 'preview'),
+          specialistIds: body.specialistIds ?? body.specialists ?? null,
+          maxAnswers: body.maxAnswers,
+          maxDevelopments: body.maxDevelopments,
+          draftKb: body.draftKb,
+          webSearch: body.webSearch
+        });
+        sendJson(res, 200, { ok: true, summary });
+        return;
+      }
+
+      // 1d. POST /api/v1/specialists/:id/ask (Query a specific specialist AI agent or "auto")
+      const specialistAskMatch = routePath.match(/^\/api\/v1\/specialists\/([^/]+)\/ask$/);
+      if (req.method === 'POST' && specialistAskMatch) {
+        const rate = checkAskRateLimit(req);
+        if (!rate.allowed) {
+          sendJson(
+            res,
+            429,
+            {
+              error: 'rate_limited',
+              retryAfterSeconds: rate.retryAfterSeconds,
+              message: 'Too many specialist queries from this address. Please try again shortly.'
+            },
+            { 'retry-after': String(rate.retryAfterSeconds) }
+          );
+          return;
+        }
+
+        const rawSpecId = decodeURIComponent(specialistAskMatch[1]).trim();
+        const explicitSpecialist = rawSpecId.toLowerCase() === 'auto' ? null : getSpecialist(rawSpecId);
+        if (rawSpecId.toLowerCase() !== 'auto' && !explicitSpecialist) {
+          sendJson(res, 404, {
+            error: 'specialist_not_found',
+            message: `Unknown specialist "${rawSpecId}". Valid IDs: ${SPECIALIST_ROSTER.map((s) => s.id).join(', ')}, or auto.`
+          });
+          return;
+        }
+
+        const body = await readJsonBody(req);
+        const question = typeof body.question === 'string' ? body.question.trim() : '';
+        if (question.length < 5 || question.length > 600) {
+          sendJson(res, 400, {
+            error: 'invalid_question',
+            message: 'Field "question" is required and must be between 5 and 600 characters.'
+          });
+          return;
+        }
+
+        const workArea = typeof body.workArea === 'string' ? body.workArea.trim() : '';
+        const deepResearch = body.deepResearch !== false;
+        const webSearch = body.webSearch !== false;
+        const includePrivateDocuments = Boolean(isEngineer && body.postToForum !== true);
+
+        const result = await askSpecialist({
+          specialist: explicitSpecialist,
+          specialistId: rawSpecId,
+          question,
+          workArea,
+          store,
+          env,
+          fetchImpl,
+          deepResearch,
+          webSearch,
+          includePrivateDocuments,
+          basePath,
+          recordActivity: true
+        });
+
+        let forumPublication = null;
+        if (body.postToForum === true && forumBridge.canPostToBoard(body.boardId || forumBridge.aiBoardId)) {
+          const postRate = replyLimiter.check(getClientIp(req));
+          if (postRate.allowed) {
+            try {
+              const targetSpecialist = getSpecialist(result.specialist?.id) || explicitSpecialist || SPECIALIST_ROSTER[0];
+              const creds = resolveSpecialistCredentials(targetSpecialist, env);
+              const subject = String(body.subject || `[${targetSpecialist.shortName}] ${question.slice(0, 88)}`).trim().slice(0, 120);
+              const formatted = formatSpecialistForumPost({
+                specialist: targetSpecialist,
+                kind: 'answer',
+                answer: result.answer,
+                citations: result.citations,
+                quoteAuthor: typeof body.authorName === 'string' && body.authorName.trim() ? body.authorName.trim() : 'API Query',
+                quoteExcerpt: question
+              });
+              const created = await forumBridge.createTopic({
+                boardId: body.boardId || forumBridge.aiBoardId,
+                subject,
+                message: formatted,
+                botUsername: creds.botUsername,
+                botPassword: creds.botPassword
+              });
+              store.recordSpecialistActivity({
+                specialistId: targetSpecialist.id,
+                actionType: 'answer',
+                boardId: created.boardId,
+                topicId: created.topicId,
+                postId: created.post?.id || '',
+                subject,
+                summary: result.answer.slice(0, 320),
+                provider: result.provider || '',
+                model: result.model || ''
+              });
+              forumPublication = {
+                posted: true,
+                boardId: created.boardId,
+                topicId: created.topicId,
+                url: created.topic?.url || null
+              };
+            } catch (err) {
+              forumPublication = { posted: false, error: err.message };
+            }
+          }
+        }
+
+        sendJson(res, 200, {
+          ...result,
+          engineerMode: isEngineer,
+          apiAuthenticated: rate.apiAuthenticated,
+          forumPublication
         });
         return;
       }
@@ -628,8 +840,7 @@ export function createTachosKbServer(options = {}) {
 
       // 5. POST /api/v1/ask
       if (req.method === 'POST' && routePath === '/api/v1/ask') {
-        const ip = getClientIp(req);
-        const rate = askLimiter.check(ip);
+        const rate = checkAskRateLimit(req);
         if (!rate.allowed) {
           sendJson(
             res,
@@ -654,6 +865,13 @@ export function createTachosKbServer(options = {}) {
           return;
         }
         const workArea = typeof body.workArea === 'string' ? body.workArea.trim() : '';
+        const reqSpecialist = typeof body.specialist === 'string' ? body.specialist.trim() : '';
+        const routedSpec = reqSpecialist
+          ? routeQuestionToSpecialist(question, { workArea, preferredSpecialist: reqSpecialist })
+          : null;
+        const chosenSpecialist = routedSpec ? routedSpec.specialist : null;
+        const effectiveWorkArea = workArea || chosenSpecialist?.workArea || '';
+
         const reqMode = typeof body.mode === 'string' ? body.mode.trim().toLowerCase() : '';
         const deepResearch = Boolean(body.deepResearch) || reqMode === 'deep';
         const webSearchParam = deepResearch
@@ -662,7 +880,7 @@ export function createTachosKbServer(options = {}) {
 
         const { articles, documents, forumPosts } = store.searchKnowledge({
           question,
-          workArea,
+          workArea: effectiveWorkArea,
           articleLimit: 4,
           documentLimit: isEngineer ? (deepResearch ? 6 : 4) : 0,
           postLimit: 3
@@ -684,7 +902,7 @@ export function createTachosKbServer(options = {}) {
           try {
             const research = await researchWeb({
               question,
-              workArea,
+              workArea: effectiveWorkArea,
               maxResults: deepResearch ? 8 : 5,
               env,
               fetchImpl,
@@ -701,7 +919,8 @@ export function createTachosKbServer(options = {}) {
 
         const result = await answerQuestion({
           question,
-          workArea,
+          workArea: effectiveWorkArea,
+          specialist: chosenSpecialist,
           articles,
           documents,
           forumPosts,
@@ -713,6 +932,17 @@ export function createTachosKbServer(options = {}) {
           fetchImpl
         });
 
+        if (chosenSpecialist) {
+          store.recordSpecialistActivity({
+            specialistId: chosenSpecialist.id,
+            actionType: 'api_query',
+            subject: question.slice(0, 180),
+            summary: String(result.answer || '').slice(0, 320),
+            provider: result.provider || '',
+            model: result.model || ''
+          });
+        }
+
         const providersUsed = [...new Set([
           ...(Array.isArray(result.providersUsed) ? result.providersUsed : []),
           ...webProvidersUsed
@@ -722,11 +952,19 @@ export function createTachosKbServer(options = {}) {
         sendJson(res, 200, {
           ...result,
           question,
-          workArea,
+          workArea: effectiveWorkArea,
           engineerMode: isEngineer,
+          routing: routedSpec
+            ? {
+                specialistId: chosenSpecialist.id,
+                confidence: routedSpec.confidence,
+                reason: routedSpec.reason
+              }
+            : null,
           providersUsed,
           researchMode,
           webSearchUsed,
+          apiAuthenticated: rate.apiAuthenticated,
           documentHits: documents.length,
           webHits: webSources.length
         });
@@ -735,8 +973,7 @@ export function createTachosKbServer(options = {}) {
 
       // 5b. POST /api/v1/research (Dedicated deep research: KB + Library (Engineer-only) + Forum + Live Web)
       if (req.method === 'POST' && routePath === '/api/v1/research') {
-        const ip = getClientIp(req);
-        const rate = askLimiter.check(ip);
+        const rate = checkAskRateLimit(req);
         if (!rate.allowed) {
           sendJson(
             res,
@@ -761,9 +998,16 @@ export function createTachosKbServer(options = {}) {
           return;
         }
         const workArea = typeof body.workArea === 'string' ? body.workArea.trim() : '';
+        const reqSpecialist = typeof body.specialist === 'string' ? body.specialist.trim() : '';
+        const routedSpec = reqSpecialist
+          ? routeQuestionToSpecialist(question, { workArea, preferredSpecialist: reqSpecialist })
+          : null;
+        const chosenSpecialist = routedSpec ? routedSpec.specialist : null;
+        const effectiveWorkArea = workArea || chosenSpecialist?.workArea || '';
+
         const { articles, documents, forumPosts } = store.searchKnowledge({
           question,
-          workArea,
+          workArea: effectiveWorkArea,
           articleLimit: 5,
           documentLimit: isEngineer ? 6 : 0,
           postLimit: 4
@@ -778,7 +1022,7 @@ export function createTachosKbServer(options = {}) {
         try {
           const research = await researchWeb({
             question,
-            workArea,
+            workArea: effectiveWorkArea,
             maxResults: 8,
             env,
             fetchImpl,
@@ -795,7 +1039,8 @@ export function createTachosKbServer(options = {}) {
 
         const result = await answerQuestion({
           question,
-          workArea,
+          workArea: effectiveWorkArea,
+          specialist: chosenSpecialist,
           articles,
           documents,
           forumPosts,
@@ -814,8 +1059,9 @@ export function createTachosKbServer(options = {}) {
 
         sendJson(res, 200, {
           question,
-          workArea,
+          workArea: effectiveWorkArea,
           engineerMode: isEngineer,
+          specialist: result.specialist,
           answer: result.answer,
           citations: result.citations,
           documents,
@@ -826,9 +1072,11 @@ export function createTachosKbServer(options = {}) {
           isMock: result.isMock,
           providersUsed,
           researchMode: 'deep',
+          apiAuthenticated: rate.apiAuthenticated,
           researchTrace: {
             query: webQuery,
-            workArea: workArea || null,
+            workArea: effectiveWorkArea || null,
+            specialistId: chosenSpecialist?.id || null,
             articleHits: articles.length,
             documentHits: documents.length,
             forumPostHits: forumPosts.length,
@@ -1038,6 +1286,102 @@ export function createTachosKbServer(options = {}) {
         return;
       }
 
+      if (req.method === 'POST' && routePath === '/api/v1/forum/topics') {
+        const ip = getClientIp(req);
+        const rate = replyLimiter.check(ip);
+        if (!rate.allowed) {
+          sendJson(
+            res,
+            429,
+            {
+              error: 'rate_limited',
+              retryAfterSeconds: rate.retryAfterSeconds,
+              message: 'Too many forum posting requests. Please try again later.'
+            },
+            { 'retry-after': String(rate.retryAfterSeconds) }
+          );
+          return;
+        }
+
+        const body = await readJsonBody(req);
+        try {
+          const created = await forumBridge.createTopic({
+            boardId: body.boardId ?? '',
+            subject: body.subject ?? '',
+            message: body.message ?? '',
+            authorName: body.authorName ?? ''
+          });
+
+          let specialistReply = null;
+          if (body.askSpecialist === true && created?.topicId) {
+            try {
+              const questionText = `${body.subject || ''}\n\n${body.message || ''}`.trim().slice(0, 580);
+              const specId = typeof body.specialist === 'string' ? body.specialist.trim() : 'auto';
+              const answerRes = await askSpecialist({
+                specialistId: specId,
+                question: questionText,
+                store,
+                env,
+                fetchImpl,
+                deepResearch: true,
+                webSearch: body.webSearch !== false,
+                includePrivateDocuments: false,
+                basePath
+              });
+              const chosen = getSpecialist(answerRes.specialist?.id) || routeQuestionToSpecialist(questionText).specialist;
+              const creds = resolveSpecialistCredentials(chosen, env);
+              const formatted = formatSpecialistForumPost({
+                specialist: chosen,
+                kind: 'answer',
+                answer: answerRes.answer,
+                citations: answerRes.citations,
+                quoteAuthor: String(body.authorName || 'Community Member').trim(),
+                quoteExcerpt: String(body.message || '')
+              });
+              const replyRes = await forumBridge.replyToTopic({
+                topicId: created.topicId,
+                boardId: created.boardId,
+                message: formatted,
+                botUsername: creds.botUsername,
+                botPassword: creds.botPassword
+              });
+              store.recordSpecialistActivity({
+                specialistId: chosen.id,
+                actionType: 'answer',
+                boardId: created.boardId,
+                topicId: created.topicId,
+                postId: created.post?.id || '',
+                subject: String(body.subject || '').trim(),
+                summary: answerRes.answer.slice(0, 320),
+                provider: answerRes.provider || '',
+                model: answerRes.model || ''
+              });
+              specialistReply = {
+                specialist: answerRes.specialist,
+                post: replyRes.post,
+                provider: answerRes.provider
+              };
+              if (replyRes.topic) {
+                created.topic = replyRes.topic;
+              }
+            } catch (specErr) {
+              specialistReply = { error: specErr.message };
+            }
+          }
+
+          sendJson(res, 201, {
+            ...created,
+            specialistReply
+          });
+        } catch (err) {
+          sendJson(res, err.statusCode || 500, {
+            error: err.code || 'forum_topic_error',
+            message: err.message || 'Unable to create forum topic.'
+          });
+        }
+        return;
+      }
+
       const forumReplyMatch = routePath.match(/^\/api\/v1\/forum\/topics\/([^/]+)\/reply$/);
       if (req.method === 'POST' && forumReplyMatch) {
         const ip = getClientIp(req);
@@ -1062,6 +1406,8 @@ export function createTachosKbServer(options = {}) {
           const result = await forumBridge.replyToTopic({
             topicId,
             boardId: body.boardId ?? '',
+            subject: body.subject ?? '',
+            authorName: body.authorName ?? '',
             message: body.message ?? ''
           });
           sendJson(res, 201, result);
@@ -1187,6 +1533,8 @@ export function createTachosKbServer(options = {}) {
           basePath,
           endpoints: {
             status: `${basePath}/api/v1/status`,
+            specialists: `${basePath}/api/v1/specialists`,
+            specialistAsk: `${basePath}/api/v1/specialists/:id/ask`,
             articles: `${basePath}/api/v1/articles`,
             documents: `${basePath}/api/v1/documents`,
             ask: `${basePath}/api/v1/ask`,
