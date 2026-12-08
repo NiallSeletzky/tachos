@@ -546,3 +546,156 @@ test('fetchSpecialistDevelopments parses RSS & HN domain stories cleanly with mo
   assert.ok(res.items.length >= 2);
   assert.equal(res.items[0].specialistId, 'nvidia-networking');
 });
+
+test('Private Engineer Mode gates Google Drive technical docs on Specialist AI HTTP & MCP endpoints and never leaks to public forum posts', async (t) => {
+  const store = createStore({ dbPath: ':memory:' });
+  store.upsertDocument({
+    externalId: 'drive-mpo-private-01',
+    source: 'gdrive',
+    folderName: 'TACHOS DATA CENTER',
+    title: 'TACHOS Private MPO-24 Polarity & Loss Playbook',
+    mimeType: 'application/pdf',
+    workArea: 'cabling-fibre',
+    contentHash: 'hash-mpo-private-01',
+    rawExcerpt: 'Internal TACHOS MPO-24 polarity verification and 0.35 dB ultra-low-loss cassette target.',
+    chunks: [
+      {
+        heading: 'MPO-24 Polarity Verification',
+        content:
+          'Internal TACHOS MPO-24 Method-B polarity checklist requires 0.35 dB ultra-low-loss APC trunk verification and bidirectional OTDR launch cables.'
+      }
+    ]
+  });
+
+  const postedMessages = [];
+  const phpbbStub = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1');
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const params = new URLSearchParams(body);
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    if (u.pathname === '/ucp.php') {
+      if (req.method === 'GET') {
+        return res.end('<form><input type="hidden" name="creation_time" value="1"><input type="hidden" name="form_token" value="t"></form>');
+      }
+      res.setHeader('set-cookie', ['phpbb3_sid=engsid; Path=/']);
+      return res.end('<a href="./ucp.php?mode=logout">Logout</a>');
+    }
+    if (u.pathname === '/posting.php') {
+      if (req.method === 'GET') {
+        return res.end('<form id="postform"><input type="hidden" name="form_token" value="pt"><input type="hidden" name="creation_time" value="1"></form>');
+      }
+      postedMessages.push(params.get('message') || '');
+      return res.end('<a href="./viewtopic.php?f=5&amp;t=88">View</a><div id="p801" class="post">Posted</div>');
+    }
+    res.writeHead(200);
+    res.end('<html></html>');
+  });
+  phpbbStub.listen(0, '127.0.0.1');
+  await once(phpbbStub, 'listening');
+  t.after(() => new Promise((resolve) => phpbbStub.close(resolve)));
+  const stubForumUrl = `http://127.0.0.1:${phpbbStub.address().port}`;
+
+  const app = createTachosKbServer({
+    store,
+    basePath: '/kb',
+    adminToken: 'admin-secret',
+    engineerToken: 'engineer-secret-token',
+    forumBaseUrl: stubForumUrl,
+    aiBoardId: '5',
+    liveEnabled: true,
+    forumClientFactory: () =>
+      createPhpbbClient({
+        forumBaseUrl: stubForumUrl,
+        botUsername: 'Cable_Bot',
+        botPassword: 'test-password',
+        formDelayMs: 0
+      }),
+    env: { TACHOS_AUTO_WEB_SEARCH: '0' }
+  });
+  app.server.listen(0, '127.0.0.1');
+  await once(app.server, 'listening');
+  t.after(() => app.close());
+  const base = `http://127.0.0.1:${app.server.address().port}/kb`;
+
+  const question = 'What is our MPO-24 Method-B polarity checklist and ultra-low-loss cassette target?';
+
+  // 1. Public specialist query must NOT see private Drive docs
+  const pubRes = await fetch(`${base}/api/v1/specialists/fibre-expert/ask`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ question, webSearch: false })
+  });
+  assert.equal(pubRes.status, 200);
+  const pubJson = await pubRes.json();
+  assert.equal(pubJson.engineerMode, false);
+  assert.equal(pubJson.documentHits, 0);
+  assert.doesNotMatch(pubJson.answer, /TACHOS Private MPO-24 Polarity/);
+
+  // 2. Public MCP ask_specialist must NOT see private Drive docs
+  const pubMcpRes = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 21,
+      method: 'tools/call',
+      params: { name: 'ask_specialist', arguments: { specialist: 'fibre-expert', question, deepResearch: false } }
+    })
+  });
+  const pubMcp = await pubMcpRes.json();
+  assert.equal(pubMcp.result.isError, false);
+  assert.equal(pubMcp.result.structuredContent.engineerMode, false);
+  assert.equal(pubMcp.result.structuredContent.documentHits, 0);
+
+  // 3. Authenticated Engineer specialist query DOES search private Drive docs
+  const engRes = await fetch(`${base}/api/v1/specialists/fibre-expert/ask`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer engineer-secret-token'
+    },
+    body: JSON.stringify({ question, webSearch: false })
+  });
+  assert.equal(engRes.status, 200);
+  const engJson = await engRes.json();
+  assert.equal(engJson.engineerMode, true);
+  assert.ok(engJson.documentHits >= 1);
+  assert.ok(engJson.citations.some((c) => /TACHOS Private MPO-24 Polarity/.test(c.title || '')));
+
+  // 4. Authenticated Engineer MCP ask_specialist DOES search private Drive docs
+  const engMcpRes = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer engineer-secret-token'
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 22,
+      method: 'tools/call',
+      params: { name: 'ask_specialist', arguments: { specialist: 'fibre-expert', question, deepResearch: false } }
+    })
+  });
+  const engMcp = await engMcpRes.json();
+  assert.equal(engMcp.result.isError, false);
+  assert.equal(engMcp.result.structuredContent.engineerMode, true);
+  assert.ok(engMcp.result.structuredContent.documentHits >= 1);
+
+  // 5. Even an authenticated Engineer with postToForum: true must NEVER leak private Drive docs onto public phpBB
+  const postRes = await fetch(`${base}/api/v1/specialists/fibre-expert/ask`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer engineer-secret-token'
+    },
+    body: JSON.stringify({ question, webSearch: false, postToForum: true, boardId: '5' })
+  });
+  assert.equal(postRes.status, 200);
+  const postJson = await postRes.json();
+  assert.equal(postJson.documentHits, 0);
+  assert.equal(postJson.forumPublication?.posted, true);
+  assert.equal(postedMessages.length, 1);
+  assert.doesNotMatch(postedMessages[0], /TACHOS Private MPO-24 Polarity/);
+});
+

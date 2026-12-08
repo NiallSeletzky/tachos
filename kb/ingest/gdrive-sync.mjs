@@ -100,8 +100,8 @@ export function createServiceAccountJwt(serviceAccount, { scope = DRIVE_READONLY
  */
 export async function getGoogleDriveAccessToken({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   // 1. Service Account JWT flow
-  const saFile = String(env.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE || '').trim();
-  const saJsonRaw = String(env.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON || '').trim();
+  const saFile = String(env.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE || env.GOOGLE_SERVICE_ACCOUNT_PATH || '').trim();
+  const saJsonRaw = String(env.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON || env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim();
 
   if (saFile || saJsonRaw) {
     const rawText = saFile ? fs.readFileSync(saFile, 'utf8') : saJsonRaw;

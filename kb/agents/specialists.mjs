@@ -515,6 +515,7 @@ export async function askSpecialist({
   fetchImpl = globalThis.fetch,
   deepResearch = true,
   webSearch = true,
+  includePrivateDocuments = false,
   basePath = '/kb',
   recordActivity = false
 }) {
@@ -529,7 +530,7 @@ export async function askSpecialist({
         question,
         workArea: effectiveWorkArea,
         articleLimit: 4,
-        documentLimit: deepResearch ? 6 : 4,
+        documentLimit: includePrivateDocuments ? (deepResearch ? 6 : 4) : 0,
         postLimit: 3
       })
     : { articles: [], documents: [], forumPosts: [] };
