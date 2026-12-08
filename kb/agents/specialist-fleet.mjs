@@ -53,21 +53,45 @@ function loadEnvIfPresent(envPath = path.join(KB_ROOT, '.env')) {
 }
 
 export function resolveSpecialistCredentials(specialist, env = process.env) {
-  const prefix = specialist?.envPrefix || '';
-  const user = (prefix && env[`TACHOS_BOT_${prefix}_USER`]) || env.TACHOS_PHPBB_BOT_USER || '';
-  const pass = (prefix && env[`TACHOS_BOT_${prefix}_PASS`]) || env.TACHOS_PHPBB_BOT_PASS || '';
+  const prefixes = Array.isArray(specialist?.envPrefixes) && specialist.envPrefixes.length > 0
+    ? specialist.envPrefixes
+    : specialist?.envPrefix
+      ? [specialist.envPrefix]
+      : [];
+
+  for (const prefix of prefixes) {
+    const u = String(env[`TACHOS_BOT_${prefix}_USER`] || '').trim();
+    const p = String(env[`TACHOS_BOT_${prefix}_PASS`] || '').trim();
+    if (u && p) {
+      return {
+        botUsername: u,
+        botPassword: p,
+        usesDedicatedAccount: true,
+        matchedPrefix: prefix
+      };
+    }
+  }
+
   return {
-    botUsername: String(user).trim(),
-    botPassword: String(pass).trim(),
-    usesDedicatedAccount: Boolean(prefix && env[`TACHOS_BOT_${prefix}_USER`] && env[`TACHOS_BOT_${prefix}_PASS`])
+    botUsername: String(env.TACHOS_PHPBB_BOT_USER || '').trim(),
+    botPassword: String(env.TACHOS_PHPBB_BOT_PASS || '').trim(),
+    usesDedicatedAccount: false,
+    matchedPrefix: null
   };
 }
 
 export function resolveSpecialistTargetBoard(specialist, forumBridge, env = process.env) {
-  const prefix = specialist?.envPrefix || '';
-  const preferred = String((prefix && env[`TACHOS_BOARD_${prefix}`]) || '').trim();
-  if (preferred && forumBridge.isAuthorizedWriteBoard(preferred)) {
-    return preferred;
+  const prefixes = Array.isArray(specialist?.envPrefixes) && specialist.envPrefixes.length > 0
+    ? specialist.envPrefixes
+    : specialist?.envPrefix
+      ? [specialist.envPrefix]
+      : [];
+
+  for (const prefix of prefixes) {
+    const preferred = String(env[`TACHOS_BOARD_${prefix}`] || '').trim();
+    if (preferred && forumBridge.isAuthorizedWriteBoard(preferred)) {
+      return preferred;
+    }
   }
   return forumBridge.aiBoardId || '';
 }

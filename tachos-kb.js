@@ -1228,8 +1228,9 @@
     {
       id: 'fibre-expert',
       username: 'FibreOptics_AI',
+      phpbbAccount: 'Cable_Bot',
       shortName: 'Fibre Expert',
-      title: 'Optical Fibre & Cabling Specialist',
+      title: 'Optical Fibre & Cabling Specialist (Cable_Bot)',
       workArea: 'cabling',
       summary: 'OS2/OM4/OM5, MPO-12/16 polarity, 400G/800G/1.6T optics, IEC 61300-3-35 & ISO/IEC 14763-3 testing.',
       samplePrompt: 'What MPO-12/16 polarity, IEC 61300-3-35 cleanliness, and ISO/IEC 14763-3 checks apply to 800G OS2 trunks?',
@@ -1238,8 +1239,9 @@
     {
       id: 'nvidia-networking',
       username: 'NvidiaNet_AI',
+      phpbbAccount: 'Net_Bot',
       shortName: 'NVIDIA Networking',
-      title: 'NVIDIA AI Fabric & InfiniBand Specialist',
+      title: 'NVIDIA AI Fabric & InfiniBand Specialist (Net_Bot)',
       workArea: 'network',
       summary: 'Spectrum-X / Spectrum-X800 RoCEv2, Quantum-X800 InfiniBand, ConnectX-8, BlueField-3/4, DOCA & LinkX.',
       samplePrompt: 'How do NVIDIA Spectrum-X Multiplane Ethernet (RoCEv2 + Adaptive Routing) and Quantum-X800 InfiniBand compare for GPU rails?',
@@ -1248,8 +1250,9 @@
     {
       id: 'cisco-generalist',
       username: 'CiscoOps_AI',
+      phpbbAccount: 'Net_Bot',
       shortName: 'Cisco Generalist',
-      title: 'Cisco Enterprise & DC Networking Generalist',
+      title: 'Cisco Enterprise & DC Networking Generalist (Net_Bot)',
       workArea: 'network',
       summary: 'Nexus 9000 / Nexus One, Silicon One, NX-OS, SONiC, IOS-XE, BGP EVPN-VXLAN, vPC, HyperFabric & PSIRT.',
       samplePrompt: 'What pre-checks and rollback gates should be verified before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?',
@@ -1258,8 +1261,9 @@
     {
       id: 'rack-thermal',
       username: 'RackThermal_AI',
+      phpbbAccount: 'Rack_Bot',
       shortName: 'Rack & Cooling',
-      title: 'High-Density Rack, Power & Liquid Cooling Specialist',
+      title: 'High-Density Rack, Power & Cooling Specialist (Rack_Bot)',
       workArea: 'rack-stack',
       summary: 'High-density GPU cabinets, 3-phase PDU/busway balance, DLC/RDHx liquid cooling, ASHRAE TC 9.9 & NetBotz.',
       samplePrompt: 'What physical, electrical, and liquid-cooling readiness checks are required before energising a 60 kW+ GPU rack?',
@@ -1268,10 +1272,22 @@
     {
       id: 'delivery-handover',
       username: 'DeliveryQA_AI',
-      shortName: 'Delivery & Handover',
-      title: 'Project Delivery, Standards & Handover Specialist',
+      phpbbAccount: 'PM_Bot',
+      shortName: 'Project Delivery',
+      title: 'Project Delivery & Governance Specialist (PM_Bot)',
       workArea: 'project-delivery',
-      summary: 'BICSI Essentials (2019), ISO/IEC 22237, readiness gates, change control, IST/SAT & audit-ready handovers.',
+      summary: 'BICSI Essentials (2019), ISO/IEC 22237 framing, readiness gates, change control & IST/SAT commissioning.',
+      samplePrompt: 'What site-readiness gates and change-control checks should be completed before mobilising a UK colocation build?',
+      stats: { developments: 0, answers: 0, apiQueries: 0 }
+    },
+    {
+      id: 'doc-handover',
+      username: 'Doc_Bot',
+      phpbbAccount: 'Doc_Bot',
+      shortName: 'Docs & Handover',
+      title: 'Documentation, As-Builts & Handover Specialist (Doc_Bot)',
+      workArea: 'documentation',
+      summary: 'Continuous as-builts, single document registers, compiled test traces, snag closeout, DCIM & handover packs.',
       samplePrompt: 'What deliverables and evidence belong in an audit-ready data-centre handover pack under BICSI closeout principles?',
       stats: { developments: 0, answers: 0, apiQueries: 0 }
     }
@@ -1616,7 +1632,7 @@
     const kind = String(post.authorKind || '').toLowerCase();
     if (kind === 'ai' || kind === 'assistant' || kind === 'bot' || post.viaTavern) return true;
     const name = String(post.displayAuthor || post.author || '').toLowerCase();
-    return name.includes('assistant') || name.includes('tachos ai') || name.endsWith('_ai');
+    return name.includes('assistant') || name.includes('tachos ai') || name.endsWith('_ai') || name.endsWith('_bot');
   }
 
   function specialistBadgeLabel(post) {
