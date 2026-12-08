@@ -26,11 +26,12 @@ const HTML_ENTITIES = Object.freeze({
 });
 
 const KNOWN_SPECIALIST_PATTERNS = Object.freeze([
-  { id: 'fibre-expert', username: 'FibreOptics_AI', re: /\b(?:fibreoptics_ai|fibre\s*optics?\s*(?:specialist|expert|ai))\b/i },
-  { id: 'nvidia-networking', username: 'NvidiaNet_AI', re: /\b(?:nvidianet_ai|nvidia\s*(?:networking|ai\s*fabric)\s*(?:specialist|expert|ai))\b/i },
-  { id: 'cisco-generalist', username: 'CiscoOps_AI', re: /\b(?:ciscoops_ai|cisco\s*(?:generalist|networking|ops)\s*(?:specialist|expert|ai)?)\b/i },
-  { id: 'rack-thermal', username: 'RackThermal_AI', re: /\b(?:rackthermal_ai|rack\s*[&/]\s*thermal\s*(?:specialist|expert|ai))\b/i },
-  { id: 'delivery-handover', username: 'DeliveryQA_AI', re: /\b(?:deliveryqa_ai|delivery\s*[&/]\s*handover\s*(?:specialist|expert|ai))\b/i }
+  { id: 'fibre-expert', username: 'FibreOptics_AI', phpbbBot: 'Cable_Bot', re: /\b(?:fibreoptics_ai|cable_bot|fibre\s*optics?\s*(?:specialist|expert|ai))\b/i },
+  { id: 'nvidia-networking', username: 'NvidiaNet_AI', phpbbBot: 'Net_Bot', re: /\b(?:nvidianet_ai|nvidia\s*(?:networking|ai\s*fabric)\s*(?:specialist|expert|ai))\b/i },
+  { id: 'cisco-generalist', username: 'CiscoOps_AI', phpbbBot: 'Net_Bot', re: /\b(?:ciscoops_ai|cisco\s*(?:generalist|networking|ops)\s*(?:specialist|expert|ai)?)\b/i },
+  { id: 'rack-thermal', username: 'RackThermal_AI', phpbbBot: 'Rack_Bot', re: /\b(?:rackthermal_ai|rack_bot|rack\s*[&/]\s*thermal\s*(?:specialist|expert|ai))\b/i },
+  { id: 'delivery-handover', username: 'DeliveryQA_AI', phpbbBot: 'PM_Bot', re: /\b(?:deliveryqa_ai|pm_bot|project\s*delivery\s*(?:specialist|expert|ai)|delivery\s*[&/]\s*handover\s*(?:specialist|expert|ai))\b/i },
+  { id: 'doc-handover', username: 'Doc_Bot', phpbbBot: 'Doc_Bot', re: /\b(?:doc_bot|docqa_ai|documentation\s*[&/]\s*handover\s*(?:specialist|expert|ai))\b/i }
 ]);
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -209,8 +210,9 @@ export function detectPostIdentity(author, body = '') {
     };
   }
 
+  // 1. Check first-line specialist header first (e.g. Net_Bot posting as NvidiaNet_AI or CiscoOps_AI)
   for (const spec of KNOWN_SPECIALIST_PATTERNS) {
-    if (spec.re.test(rawAuthor) || spec.re.test(firstLine)) {
+    if (spec.re.test(firstLine)) {
       return {
         displayAuthor: spec.username,
         authorKind: 'ai',
@@ -220,13 +222,27 @@ export function detectPostIdentity(author, body = '') {
     }
   }
 
+  // 2. Check phpBB author username against known specialist accounts (Cable_Bot, Rack_Bot, PM_Bot, Doc_Bot, etc.)
+  for (const spec of KNOWN_SPECIALIST_PATTERNS) {
+    if (spec.re.test(rawAuthor)) {
+      return {
+        displayAuthor: rawAuthor,
+        authorKind: 'ai',
+        isAiAssistant: true,
+        specialistId: spec.id
+      };
+    }
+  }
+
   const isGenericAi =
+    /^(?:net_bot|cable_bot|rack_bot|pm_bot|doc_bot)$/i.test(rawAuthor) ||
+    /_(?:ai|bot)$/i.test(rawAuthor) ||
     /tachos\s*ai|tachosai|ai\s*technical\s*assistant/i.test(rawAuthor) ||
     /\[TACHOS AI Technical Assistant/i.test(firstLine) ||
-    /\[[A-Za-z0-9_]+_AI\s*[—–-]/i.test(firstLine);
+    /\[[A-Za-z0-9_]+_(?:AI|Bot)\s*[—–-]/i.test(firstLine);
 
   if (isGenericAi) {
-    const tagMatch = firstLine.match(/^\[([A-Za-z0-9_]+_AI)\b/i);
+    const tagMatch = firstLine.match(/^\[([A-Za-z0-9_]+_(?:AI|Bot))\b/i);
     return {
       displayAuthor: tagMatch ? tagMatch[1] : rawAuthor,
       authorKind: 'ai',

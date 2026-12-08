@@ -19,13 +19,18 @@ import {
   fetchSpecialistDevelopments,
   formatSpecialistForumPost
 } from '../agents/specialists.mjs';
-import { runSpecialistFleet } from '../agents/specialist-fleet.mjs';
+import { runSpecialistFleet, resolveSpecialistCredentials } from '../agents/specialist-fleet.mjs';
 
-test('Specialist routing matches Optical Fibre, NVIDIA Networking, Cisco, Rack/Cooling, and Delivery/Handover accurately', () => {
-  assert.equal(SPECIALIST_ROSTER.length, 5);
+test('Specialist routing matches Optical Fibre, NVIDIA Networking, Cisco, Rack/Cooling, Project Delivery, and Docs/Handover accurately', () => {
+  assert.equal(SPECIALIST_ROSTER.length, 6);
   assert.equal(getSpecialist('fibre-expert').username, 'FibreOptics_AI');
+  assert.equal(getSpecialist('cable_bot').id, 'fibre-expert');
   assert.equal(getSpecialist('nvidia-networking').username, 'NvidiaNet_AI');
   assert.equal(getSpecialist('cisco-generalist').username, 'CiscoOps_AI');
+  assert.equal(getSpecialist('net_bot').id, 'cisco-generalist');
+  assert.equal(getSpecialist('rack_bot').id, 'rack-thermal');
+  assert.equal(getSpecialist('pm_bot').id, 'delivery-handover');
+  assert.equal(getSpecialist('doc_bot').id, 'doc-handover');
   assert.equal(getSpecialist('nvidia').id, 'nvidia-networking');
   assert.equal(getSpecialist('cisco').id, 'cisco-generalist');
 
@@ -50,14 +55,39 @@ test('Specialist routing matches Optical Fibre, NVIDIA Networking, Cisco, Rack/C
   assert.equal(rackRoute.specialist.id, 'rack-thermal');
 
   const deliveryRoute = routeQuestionToSpecialist(
-    'What belongs in an audit-ready BICSI handover pack and snag closeout register?'
+    'What site readiness survey and change control gates apply before mobilising a colocation work package?'
   );
   assert.equal(deliveryRoute.specialist.id, 'delivery-handover');
+
+  const docRoute = routeQuestionToSpecialist(
+    'What belongs in an audit-ready as-built handover pack, DCIM record, and snag closeout register?'
+  );
+  assert.equal(docRoute.specialist.id, 'doc-handover');
 
   // Direct mention overrides keywords
   const mentionRoute = routeQuestionToSpecialist('@CiscoOps_AI can you compare OS2 fibre transceivers on Nexus?');
   assert.equal(mentionRoute.specialist.id, 'cisco-generalist');
   assert.equal(mentionRoute.reason, 'direct_mention');
+
+  // Multi-prefix credential resolution for Five Works phpBB bots (Cable_Bot, Net_Bot, Rack_Bot, PM_Bot, Doc_Bot)
+  const mockEnv = {
+    TACHOS_BOT_CABLE_USER: 'Cable_Bot',
+    TACHOS_BOT_CABLE_PASS: 'cable-secret',
+    TACHOS_BOT_NET_USER: 'Net_Bot',
+    TACHOS_BOT_NET_PASS: 'net-secret',
+    TACHOS_BOT_RACK_USER: 'Rack_Bot',
+    TACHOS_BOT_RACK_PASS: 'rack-secret',
+    TACHOS_BOT_PM_USER: 'PM_Bot',
+    TACHOS_BOT_PM_PASS: 'pm-secret',
+    TACHOS_BOT_DOC_USER: 'Doc_Bot',
+    TACHOS_BOT_DOC_PASS: 'doc-secret'
+  };
+  assert.equal(resolveSpecialistCredentials(getSpecialist('fibre-expert'), mockEnv).botUsername, 'Cable_Bot');
+  assert.equal(resolveSpecialistCredentials(getSpecialist('nvidia-networking'), mockEnv).botUsername, 'Net_Bot');
+  assert.equal(resolveSpecialistCredentials(getSpecialist('cisco-generalist'), mockEnv).botUsername, 'Net_Bot');
+  assert.equal(resolveSpecialistCredentials(getSpecialist('rack-thermal'), mockEnv).botUsername, 'Rack_Bot');
+  assert.equal(resolveSpecialistCredentials(getSpecialist('delivery-handover'), mockEnv).botUsername, 'PM_Bot');
+  assert.equal(resolveSpecialistCredentials(getSpecialist('doc-handover'), mockEnv).botUsername, 'Doc_Bot');
 });
 
 test('Hardened phpBB parser handles nested [quote] divs, multi-page pagination, challenge detection, and AI identity', () => {
@@ -74,7 +104,7 @@ test('Hardened phpBB parser handles nested [quote] divs, multi-page pagination, 
       </div>
     </div>
     <div id="p101" class="post">
-      <a class="username">TachosAI</a>
+      <a class="username">Cable_Bot</a>
       <time datetime="2026-12-06T10:05:00+00:00">Today</time>
       <div class="content">[FibreOptics_AI — Optical Fibre &amp; Structured Cabling Specialist | Technical Specialist Answer]<br>Use Type B key-up to key-up trunks for parallel optics.</div>
     </div>
@@ -97,6 +127,13 @@ test('Hardened phpBB parser handles nested [quote] divs, multi-page pagination, 
   const relayed = detectPostIdentity('TachosAI', '[Posted via tachos.co.uk by Alex]\n\nQuestion about Spectrum-X.');
   assert.equal(relayed.authorKind, 'human');
   assert.equal(relayed.displayAuthor, 'Alex');
+
+  const netBotNvidia = detectPostIdentity('Net_Bot', '[NvidiaNet_AI — NVIDIA AI Fabric Specialist]\nCheck RoCEv2 ECN thresholds.');
+  assert.equal(netBotNvidia.authorKind, 'ai');
+  assert.equal(netBotNvidia.specialistId, 'nvidia-networking');
+  assert.equal(detectPostIdentity('Doc_Bot', 'As-built register updated.').isAiAssistant, true);
+  assert.equal(detectPostIdentity('PM_Bot', 'Readiness gate complete.').isAiAssistant, true);
+  assert.equal(detectPostIdentity('Rack_Bot', 'PDU phase balance checked.').isAiAssistant, true);
 });
 
 test('Specialist AI Fleet answers unanswered phpBB questions, posts internet developments, and prevents double-posting', async (t) => {
@@ -378,7 +415,7 @@ test('Specialist HTTP API, API Key auth, Forum topic creation with auto-speciali
   const listRes = await fetch(`${base}/api/v1/specialists`);
   assert.equal(listRes.status, 200);
   const listJson = await listRes.json();
-  assert.equal(listJson.count, 5);
+  assert.equal(listJson.count, 6);
 
   // 2. POST /api/v1/specialists/cisco-generalist/ask with X-API-Key
   const askRes = await fetch(`${base}/api/v1/specialists/cisco-generalist/ask`, {
@@ -434,7 +471,7 @@ test('Specialist HTTP API, API Key auth, Forum topic creation with auto-speciali
     params: { name: 'list_specialists', arguments: {} }
   });
   assert.equal(mcpList.result.isError, false);
-  assert.equal(mcpList.result.structuredContent.count, 5);
+  assert.equal(mcpList.result.structuredContent.count, 6);
 
   const mcpAsk = await rpc({
     jsonrpc: '2.0',

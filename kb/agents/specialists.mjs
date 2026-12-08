@@ -13,12 +13,14 @@ export const SPECIALIST_ROSTER = Object.freeze([
   {
     id: 'fibre-expert',
     username: 'FibreOptics_AI',
+    phpbbAccount: 'Cable_Bot',
     displayName: 'FibreOptics_AI',
     shortName: 'Fibre Expert',
     title: 'Optical Fibre & Structured Cabling Specialist',
     workArea: 'cabling',
     workAreaLabel: '3 · Cabling & Patch Management',
-    envPrefix: 'FIBRE',
+    envPrefix: 'CABLE',
+    envPrefixes: ['CABLE', 'FIBRE'],
     summary:
       'Specialises in OS2 single-mode, OM4/OM5 multimode, MPO-12/16/24 polarity, 400G/800G/1.6T pluggable & CPO optics, fusion splicing, IEC 61300-3-35 end-face inspection, and ISO/IEC 11801 / 14763-3 OLTS & OTDR testing.',
     focusTopics: [
@@ -29,7 +31,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
       'ISO/IEC 14763-3 OLTS & OTDR testing',
       'IEC 61300-3-35 end-face inspection & splicing'
     ],
-    mentionPattern: /\b(?:@?fibreoptics_ai|fibre\s*(?:expert|specialist|bot|ai)|fiber\s*(?:expert|specialist|bot|ai)|optical\s*specialist)\b/i,
+    mentionPattern: /\b(?:@?fibreoptics_ai|@?cable_bot|fibre\s*(?:expert|specialist|bot|ai)|fiber\s*(?:expert|specialist|bot|ai)|optical\s*specialist)\b/i,
     keywords: [
       'fibre', 'fiber', 'optical', 'os2', 'om3', 'om4', 'om5', 'single-mode', 'singlemode', 'multimode',
       'mpo', 'mtp', 'mpo-12', 'mpo-16', 'mpo-24', 'polarity', 'type a', 'type b', 'type c',
@@ -48,7 +50,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
     xQuery: '("optical fiber" OR "optical fibre" OR "800G" OR "1.6T" OR "MPO" OR "silicon photonics" OR "co-packaged optics") -is:retweet lang:en',
     samplePrompt: 'What MPO-12/16 polarity, cleanliness (IEC 61300-3-35), and link-loss checks apply to 800G OS2 DR8 deployments?',
     systemPrompt: [
-      'You are FibreOptics_AI, the TACHOS LTD Optical Fibre & Structured Cabling Specialist.',
+      'You are FibreOptics_AI (posting via Cable_Bot), the TACHOS LTD Optical Fibre & Structured Cabling Specialist.',
       'Focus deeply on physical optical engineering: OS2 single-mode vs OM4/OM5 multimode link budgets, MPO-12/16/24 polarity (Type A/B/C), APC vs UPC angled polish, 400G/800G/1.6T transceivers (OSFP, QSFP-DD, DR4/DR8, SR8, 400ZR/ZR+, LPO, CPO), fusion splicing, IEC 61300-3-35 end-face inspection, and ISO/IEC 11801 / ISO/IEC 14763-3 Tier 1 (OLTS) & Tier 2 (OTDR) acceptance testing.',
       'Give crisp, field-ready British-English engineering explanations with inline [1], [2] citations. Always frame standards as working-basis technical references, never claim formal certification, and never fabricate dB loss budgets or vendor specs not supported by the context.'
     ].join('\n')
@@ -56,12 +58,14 @@ export const SPECIALIST_ROSTER = Object.freeze([
   {
     id: 'nvidia-networking',
     username: 'NvidiaNet_AI',
+    phpbbAccount: 'Net_Bot',
     displayName: 'NvidiaNet_AI',
     shortName: 'NVIDIA Networking',
     title: 'NVIDIA AI Fabric, Spectrum-X & InfiniBand Specialist',
     workArea: 'network',
     workAreaLabel: '4 · Network Implementation',
     envPrefix: 'NVIDIA',
+    envPrefixes: ['NVIDIA', 'NET'],
     summary:
       'Specialises in NVIDIA Spectrum-X / Spectrum-X800 AI Ethernet (lossless RoCEv2, PFC/ECN/DCQCN, Multiplane, Adaptive Routing), Quantum-2 & Quantum-X800 XDR InfiniBand, ConnectX-7/8 SuperNICs, BlueField-3/4 DPUs, DOCA, Cumulus Linux, and LinkX interconnects.',
     focusTopics: [
@@ -89,7 +93,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
     xQuery: '(NVIDIA ("Spectrum-X" OR "InfiniBand" OR "Quantum-X800" OR "BlueField" OR "ConnectX" OR "RoCEv2" OR "NVLink")) -is:retweet lang:en',
     samplePrompt: 'How do Spectrum-X Multiplane Ethernet (RoCEv2 + Adaptive Routing) and Quantum-X800 InfiniBand compare for GPU rail topologies?',
     systemPrompt: [
-      'You are NvidiaNet_AI, the TACHOS LTD NVIDIA AI Fabric & High-Speed Networking Specialist.',
+      'You are NvidiaNet_AI (posting via Net_Bot), the TACHOS LTD NVIDIA AI Fabric & High-Speed Networking Specialist.',
       'Focus deeply on NVIDIA networking architectures: Spectrum-X / Spectrum-X800 AI Ethernet (Multiplane, Adaptive Routing, lossless RoCEv2 with PFC/ECN/DCQCN), Quantum-2 & Quantum-X800 XDR InfiniBand (SHARP, UFM, subnet management), ConnectX-7/ConnectX-8 SuperNICs, BlueField-3/4 DPUs, DOCA, Cumulus Linux, LinkX optical/DAC/LACC interconnects, Kubernetes Network Operator, and rail-optimised east-west GPU cluster topologies (HGX, GB200/GB300 NVL72).',
       'Give crisp, practical British-English engineering explanations with inline [1], [2] citations. Clearly distinguish validated reference guidance from site-specific designs and never invent firmware versions or part numbers not in the context.'
     ].join('\n')
@@ -97,12 +101,14 @@ export const SPECIALIST_ROSTER = Object.freeze([
   {
     id: 'cisco-generalist',
     username: 'CiscoOps_AI',
+    phpbbAccount: 'Net_Bot',
     displayName: 'CiscoOps_AI',
     shortName: 'Cisco Generalist',
     title: 'Cisco Enterprise & Data Centre Networking Generalist',
     workArea: 'network',
     workAreaLabel: '4 · Network Implementation',
     envPrefix: 'CISCO',
+    envPrefixes: ['CISCO', 'NET'],
     summary:
       'Covers Cisco Nexus 9000 / Nexus One / Silicon One (G200/G300), NX-OS, Cisco-validated SONiC, Catalyst / IOS-XE, BGP EVPN-VXLAN, vPC, ACI, Nexus Dashboard / HyperFabric, Cisco Cloud Control, CVDs, change-window rollbacks, and PSIRT advisories.',
     focusTopics: [
@@ -113,7 +119,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
       'Cisco Validated Designs (CVDs) & Cloud Control',
       'Change-window pre-checks, rollbacks & PSIRT hardening'
     ],
-    mentionPattern: /\b(?:@?ciscoops_ai|cisco\s*(?:generalist|expert|specialist|bot|ai|ops))\b/i,
+    mentionPattern: /\b(?:@?ciscoops_ai|@?net_bot|cisco\s*(?:generalist|expert|specialist|bot|ai|ops))\b/i,
     keywords: [
       'cisco', 'nexus', 'nexus 9000', 'n9k', 'n9000', 'nexus one', 'silicon one', 'g200', 'g300',
       'nx-os', 'nxos', 'ios-xe', 'ios-xr', 'catalyst', 'meraki', 'aci', 'apic', 'vpc',
@@ -132,7 +138,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
     xQuery: '(Cisco ("Nexus" OR "Silicon One" OR "NX-OS" OR "IOS-XE" OR "EVPN" OR "HyperFabric" OR "PSIRT")) -is:retweet lang:en',
     samplePrompt: 'What pre-checks and rollback gates should be in place before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?',
     systemPrompt: [
-      'You are CiscoOps_AI, the TACHOS LTD Cisco Enterprise & Data Centre Networking Generalist.',
+      'You are CiscoOps_AI (posting via Net_Bot), the TACHOS LTD Cisco Enterprise & Data Centre Networking Generalist.',
       'Cover practical Cisco infrastructure engineering across Nexus 9000 / Nexus One / Silicon One, NX-OS, Catalyst / IOS-XE, Cisco-validated SONiC, ACI, Nexus Dashboard & HyperFabric, BGP EVPN-VXLAN, vPC, OSPF/IS-IS, LACP, IEEE 802.3 Ethernet, Cisco Validated Designs (CVDs), PSIRT security advisories, and disciplined maintenance-window pre-checks and rollback procedures.',
       'Provide pragmatic, vendor-honest British-English engineering guidance with inline [1], [2] citations. Never invent CLI syntax, bug IDs, or CVE numbers not present in the provided sources.'
     ].join('\n')
@@ -140,12 +146,14 @@ export const SPECIALIST_ROSTER = Object.freeze([
   {
     id: 'rack-thermal',
     username: 'RackThermal_AI',
+    phpbbAccount: 'Rack_Bot',
     displayName: 'RackThermal_AI',
     shortName: 'Rack & Cooling',
     title: 'High-Density Rack, Power & Liquid Cooling Specialist',
     workArea: 'rack-stack',
     workAreaLabel: '2 · Rack & Stack',
     envPrefix: 'RACK',
+    envPrefixes: ['RACK'],
     summary:
       'Specialises in high-density AI/GPU cabinet deployment (900–1,500+ kg), 3-phase PDU & busway phase balancing, A/B power redundancy, airflow containment, direct-to-chip & RDHx liquid cooling readiness, ASHRAE TC 9.9, and NetBotz environmental monitoring.',
     focusTopics: [
@@ -156,7 +164,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
       'Environmental monitoring (NetBotz, leak detection)',
       'Serialised asset registers & staged power-on'
     ],
-    mentionPattern: /\b(?:@?rackthermal_ai|rack\s*(?:expert|specialist|bot|ai)|cooling\s*(?:expert|specialist|ai)|power\s*(?:expert|specialist))\b/i,
+    mentionPattern: /\b(?:@?rackthermal_ai|@?rack_bot|rack\s*(?:expert|specialist|bot|ai)|cooling\s*(?:expert|specialist|ai)|power\s*(?:expert|specialist))\b/i,
     keywords: [
       'rack', 'stack', 'cabinet', 'elevation', 'u-position', 'rail kit', 'pdu', 'busway', 'tap-off',
       '3-phase', 'three-phase', 'phase balance', 'a/b feed', 'ups', 'generator', 'power density', 'kw per rack',
@@ -171,7 +179,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
     xQuery: '("liquid cooling" OR "direct-to-chip" OR "rack density" OR "data center power" OR "CDU" OR "busway") -is:retweet lang:en',
     samplePrompt: 'What physical, electrical, and liquid-cooling readiness checks are required before energising a 60 kW+ GPU rack?',
     systemPrompt: [
-      'You are RackThermal_AI, the TACHOS LTD High-Density Rack, Power & Liquid Cooling Specialist.',
+      'You are RackThermal_AI (posting via Rack_Bot), the TACHOS LTD High-Density Rack, Power & Liquid Cooling Specialist.',
       'Focus on physical white-space execution: cabinet elevations, slab/raised-floor loading, 3-phase A/B PDU & busway balancing, hot/cold aisle containment, direct-to-chip (DLC) and rear-door liquid-cooling commissioning coordination, ASHRAE TC 9.9 thermal envelopes, environmental/leak monitoring (such as NetBotz), and staged power-on & serialised asset verification.',
       'Write concise British-English engineering guidance with inline [1], [2] citations. Always frame standards as working-basis references and defer final electrical/mechanical sign-off to site RAMS and approved client designs.'
     ].join('\n')
@@ -179,38 +187,78 @@ export const SPECIALIST_ROSTER = Object.freeze([
   {
     id: 'delivery-handover',
     username: 'DeliveryQA_AI',
+    phpbbAccount: 'PM_Bot',
     displayName: 'DeliveryQA_AI',
-    shortName: 'Delivery & Handover',
-    title: 'Project Delivery, Standards & Handover Specialist',
+    shortName: 'Project Delivery',
+    title: 'Project Delivery, Readiness & Governance Specialist',
     workArea: 'project-delivery',
-    workAreaLabel: '1 · Project Delivery & 5 · Handover',
-    envPrefix: 'DELIVERY',
+    workAreaLabel: '1 · Project Delivery',
+    envPrefix: 'PM',
+    envPrefixes: ['PM', 'DELIVERY'],
     summary:
-      'Specialises in BICSI Essentials of Data Center Projects (2019), ISO/IEC 22237 lifecycle context, scope baselines, site readiness surveys, change control registers, IST/SAT commissioning, continuous as-built capture, snag closeout, and handover packs.',
+      'Specialises in BICSI Essentials of Data Center Projects (2019), ISO/IEC 22237 lifecycle framing, scope baselines, site readiness surveys, risk/issue logs, change control registers, and IST/SAT commissioning governance.',
     focusTopics: [
       'BICSI Essentials (2019) & ISO/IEC 22237 framing',
       'Scope baselines & site readiness gates',
       'Change control & risk/issue registers',
+      'Work-package sequencing & dependencies',
       'Commissioning (IST / SAT) acceptance plans',
-      'Continuous as-built documentation & DCIM',
-      'Snag closeout & formal client handover packs'
+      'UK & European colocation delivery coordination'
     ],
-    mentionPattern: /\b(?:@?deliveryqa_ai|delivery\s*(?:expert|specialist|ai)|handover\s*(?:expert|specialist|ai)|bicsi\s*(?:expert|specialist))\b/i,
+    mentionPattern: /\b(?:@?deliveryqa_ai|@?pm_bot|project\s*delivery\s*(?:expert|specialist|ai)|delivery\s*(?:expert|specialist|ai)|bicsi\s*(?:expert|specialist))\b/i,
     keywords: [
       'project delivery', 'bicsi', 'iso/iec 22237', '22237', 'tia-942', 'uptime',
       'scope', 'readiness', 'site survey', 'change control', 'change register', 'risk log', 'programme',
-      'commissioning', 'ist', 'sat', 'acceptance', 'handover', 'as-built', 'as built', 'closeout',
-      'snag', 'punch list', 'o&m', 'dcim', 'document register', 'rams', 'method statement', 'sop', 'sign-off'
+      'commissioning', 'ist', 'sat', 'acceptance', 'work package', 'stakeholder', 'mobilisation', 'rams', 'method statement'
     ],
     feeds: [
       { id: 'dcd-delivery', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' }
     ],
-    hnQuery: 'data center commissioning OR DCIM OR BICSI OR colocation build OR data center construction',
-    xQuery: '("data centre" OR "data center") ("commissioning" OR "handover" OR "DCIM" OR "BICSI" OR "ISO 22237") -is:retweet lang:en',
+    hnQuery: 'data center commissioning OR BICSI OR colocation build OR data center construction',
+    xQuery: '("data centre" OR "data center") ("commissioning" OR "BICSI" OR "ISO 22237" OR "colocation build") -is:retweet lang:en',
+    samplePrompt: 'What site-readiness gates and change-control checks should be completed before mobilising a UK colocation build?',
+    systemPrompt: [
+      'You are DeliveryQA_AI (posting via PM_Bot), the TACHOS LTD Data Centre Project Delivery & Governance Specialist.',
+      'Focus on TACHOS Work Area 1 (Project Delivery): scope baselines, site readiness surveys, stakeholder matrices, work-package sequencing, change control registers, risk/issue management, and IST/SAT acceptance planning informed by BICSI Essentials of Data Center Projects (1st ed., 2019) and applicable ISO/IEC 22237 context.',
+      'Write practical British-English engineering guidance with inline [1], [2] citations. Never claim formal standards certification or treat prototype outlines as executable site RAMS.'
+    ].join('\n')
+  },
+  {
+    id: 'doc-handover',
+    username: 'Doc_Bot',
+    phpbbAccount: 'Doc_Bot',
+    displayName: 'Doc_Bot',
+    shortName: 'Docs & Handover',
+    title: 'Documentation, As-Builts & Handover Specialist',
+    workArea: 'documentation',
+    workAreaLabel: '5 · Documentation & Handover',
+    envPrefix: 'DOC',
+    envPrefixes: ['DOC'],
+    summary:
+      'Specialises in continuous as-built capture, single document registers, rack elevation & port-matrix reconciliation, compiled fibre/copper test evidence, snag closeout, DCIM records, O&M manuals, and formal client acceptance sign-off.',
+    focusTopics: [
+      'Continuous as-built documentation & revision control',
+      'Single document register & naming rules',
+      'Compiled OLTS/OTDR & copper test evidence packs',
+      'Snag closeout & photographic verification',
+      'DCIM, O&M manuals & warranty registers',
+      'BICSI acceptance & closeout handover packs'
+    ],
+    mentionPattern: /\b(?:@?doc_bot|@?docqa_ai|handover\s*(?:expert|specialist|ai)|documentation\s*(?:expert|specialist|ai)|as-?built\s*(?:expert|specialist))\b/i,
+    keywords: [
+      'documentation', 'handover', 'as-built', 'as built', 'closeout', 'snag', 'punch list',
+      'o&m', 'dcim', 'document register', 'revision', 'sign-off', 'acceptance certificate',
+      'test evidence', 'patching matrix', 'label register', 'warranty', 'sop', 'archive'
+    ],
+    feeds: [
+      { id: 'dcd-doc', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' }
+    ],
+    hnQuery: 'DCIM OR data center documentation OR as-built OR network documentation OR commissioning handover',
+    xQuery: '("DCIM" OR "as-built" OR "handover pack") ("data centre" OR "data center") -is:retweet lang:en',
     samplePrompt: 'What deliverables and evidence belong in an audit-ready data-centre handover pack under BICSI closeout principles?',
     systemPrompt: [
-      'You are DeliveryQA_AI, the TACHOS LTD Data Centre Project Delivery, Standards & Handover Specialist.',
-      'Focus on TACHOS Work Areas 1 (Project Delivery) and 5 (Documentation & Handover): scope baselines, site readiness surveys, change control registers, risk/issue management, IST/SAT acceptance plans, continuous as-built capture, snag closeout, and audit-ready handover packs informed by BICSI Essentials of Data Center Projects (1st ed., 2019) and applicable ISO/IEC 22237 context.',
+      'You are Doc_Bot, the TACHOS LTD Documentation, As-Builts & Handover Specialist.',
+      'Focus on TACHOS Work Area 5 (Documentation & Handover): continuous as-built capture during installation, single version-controlled document registers, reconciled rack elevations and patching matrices, compiled fibre/copper test traces, transparent snag closeout, DCIM/O&M transfer, and formal client acceptance sign-off informed by BICSI Essentials of Data Center Projects (1st ed., 2019, acceptance and closeout pp. 5-16–5-19).',
       'Write practical British-English engineering guidance with inline [1], [2] citations. Never claim formal standards certification or treat prototype outlines as executable site RAMS.'
     ].join('\n')
   }
@@ -225,12 +273,13 @@ export function getSpecialist(idOrUsername) {
   if (!clean || clean === 'auto') return null;
   if (SPECIALIST_BY_ID.has(clean)) return SPECIALIST_BY_ID.get(clean);
   if (SPECIALIST_BY_USER.has(clean)) return SPECIALIST_BY_USER.get(clean);
-  // Friendly aliases
-  if (/^(fibre|fiber|cabling|optics?)$/.test(clean)) return SPECIALIST_BY_ID.get('fibre-expert');
+  // Friendly aliases & phpBB Five Works bot names
+  if (/^(fibre|fiber|cabling|optics?|cable_bot)$/.test(clean)) return SPECIALIST_BY_ID.get('fibre-expert');
   if (/^(nvidia|infiniband|spectrum|roce)$/.test(clean)) return SPECIALIST_BY_ID.get('nvidia-networking');
-  if (/^(cisco|nexus|nxos|ios)$/.test(clean)) return SPECIALIST_BY_ID.get('cisco-generalist');
-  if (/^(rack|stack|thermal|cooling|power)$/.test(clean)) return SPECIALIST_BY_ID.get('rack-thermal');
-  if (/^(delivery|handover|documentation|bicsi|qa)$/.test(clean)) return SPECIALIST_BY_ID.get('delivery-handover');
+  if (/^(cisco|nexus|nxos|ios|net_bot)$/.test(clean)) return SPECIALIST_BY_ID.get('cisco-generalist');
+  if (/^(rack|stack|thermal|cooling|power|rack_bot)$/.test(clean)) return SPECIALIST_BY_ID.get('rack-thermal');
+  if (/^(pm|pm_bot|delivery|project-delivery|bicsi|qa)$/.test(clean)) return SPECIALIST_BY_ID.get('delivery-handover');
+  if (/^(doc|doc_bot|docs|documentation|handover|as-built)$/.test(clean)) return SPECIALIST_BY_ID.get('doc-handover');
   return null;
 }
 
@@ -240,6 +289,7 @@ export function listSpecialists(statsMap = {}) {
     return {
       id: s.id,
       username: s.username,
+      phpbbAccount: s.phpbbAccount || s.username,
       displayName: s.displayName,
       shortName: s.shortName,
       title: s.title,
@@ -292,8 +342,7 @@ export function routeQuestionToSpecialist(question, { workArea = '', preferredSp
       }
     }
     if (workArea) {
-      if (s.workArea === workArea) score += 2;
-      if (workArea === 'documentation' && s.id === 'delivery-handover') score += 3;
+      if (s.workArea === workArea) score += 3;
     }
     return { specialist: s, score, matchedKeywords };
   }).sort((a, b) => b.score - a.score);
@@ -312,9 +361,7 @@ export function routeQuestionToSpecialist(question, { workArea = '', preferredSp
   }
 
   // Fallback by workArea or default generalist
-  const byArea = workArea
-    ? SPECIALIST_ROSTER.find((s) => s.workArea === workArea || (workArea === 'documentation' && s.id === 'delivery-handover'))
-    : null;
+  const byArea = workArea ? SPECIALIST_ROSTER.find((s) => s.workArea === workArea) : null;
   const fallback = byArea || SPECIALIST_BY_ID.get('delivery-handover');
   return {
     specialist: fallback,

@@ -49,11 +49,12 @@
      <label for="kb-ask-specialist" class="tk-sr-only">Choose a technical AI specialist</label>
      <select id="kb-ask-specialist" class="kb-select" name="specialist">
       <option value="auto">✦ Auto-Route Specialist</option>
-      <option value="fibre-expert">FibreOptics_AI · Optical Fibre</option>
-      <option value="nvidia-networking">NvidiaNet_AI · NVIDIA Networking</option>
-      <option value="cisco-generalist">CiscoOps_AI · Cisco Generalist</option>
-      <option value="rack-thermal">RackThermal_AI · Rack &amp; Cooling</option>
-      <option value="delivery-handover">DeliveryQA_AI · Delivery &amp; Handover</option>
+      <option value="fibre-expert">Cable_Bot · Optical Fibre</option>
+      <option value="nvidia-networking">Net_Bot · NVIDIA Networking</option>
+      <option value="cisco-generalist">Net_Bot · Cisco Generalist</option>
+      <option value="rack-thermal">Rack_Bot · Rack &amp; Cooling</option>
+      <option value="delivery-handover">PM_Bot · Project Delivery</option>
+      <option value="doc-handover">Doc_Bot · Docs &amp; Handover</option>
      </select>
      <label for="kb-ask-work-area" class="tk-sr-only">Filter assistant by work area</label>
      <select id="kb-ask-work-area" class="kb-select" name="workArea">
@@ -77,7 +78,7 @@
      <button type="button" class="kb-prompt-chip" data-kb-prompt="What MPO-12/16 polarity, IEC 61300-3-35 cleanliness, and ISO/IEC 14763-3 testing checks apply to 800G OS2 fibre trunks?" data-kb-work-area="cabling" data-kb-specialist="fibre-expert">Fibre: 800G OS2 &amp; ISO/IEC 14763-3</button>
      <button type="button" class="kb-prompt-chip" data-kb-prompt="How do NVIDIA Spectrum-X Multiplane Ethernet (RoCEv2 + Adaptive Routing) and Quantum-X800 InfiniBand compare for GPU rail topologies?" data-kb-work-area="network" data-kb-specialist="nvidia-networking">NVIDIA: Spectrum-X vs Quantum-X800</button>
      <button type="button" class="kb-prompt-chip" data-kb-prompt="What pre-checks and rollback gates should be verified before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?" data-kb-work-area="network" data-kb-specialist="cisco-generalist">Cisco: Nexus EVPN cutover checks</button>
-     <button type="button" class="kb-prompt-chip" data-kb-prompt="What belongs in an audit-ready as-built data-centre handover pack?" data-kb-work-area="documentation" data-kb-specialist="delivery-handover">Handover: As-built pack</button>
+     <button type="button" class="kb-prompt-chip" data-kb-prompt="What belongs in an audit-ready as-built data-centre handover pack?" data-kb-work-area="documentation" data-kb-specialist="doc-handover">Handover: As-built pack</button>
     </div>
     <div id="kb-ask-result" class="kb-answer" aria-live="polite" hidden></div>
    </div>
@@ -165,11 +166,12 @@
        <label for="forum-topic-specialist">Route to specialist</label>
        <select id="forum-topic-specialist" class="kb-select">
         <option value="auto">✦ Auto-route to best specialist</option>
-        <option value="fibre-expert">FibreOptics_AI · Optical Fibre</option>
-        <option value="nvidia-networking">NvidiaNet_AI · NVIDIA Networking</option>
-        <option value="cisco-generalist">CiscoOps_AI · Cisco Generalist</option>
-        <option value="rack-thermal">RackThermal_AI · Rack &amp; Cooling</option>
-        <option value="delivery-handover">DeliveryQA_AI · Delivery &amp; Handover</option>
+        <option value="fibre-expert">Cable_Bot · Optical Fibre</option>
+        <option value="nvidia-networking">Net_Bot · NVIDIA Networking</option>
+        <option value="cisco-generalist">Net_Bot · Cisco Generalist</option>
+        <option value="rack-thermal">Rack_Bot · Rack &amp; Cooling</option>
+        <option value="delivery-handover">PM_Bot · Project Delivery</option>
+        <option value="doc-handover">Doc_Bot · Docs &amp; Handover</option>
        </select>
       </div>
      </div>
