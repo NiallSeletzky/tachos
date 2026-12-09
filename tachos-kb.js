@@ -3,7 +3,30 @@
 (() => {
   'use strict';
 
-  const API_BASE = '/kb/api/v1';
+  function resolveApiBase() {
+    if (typeof document !== 'undefined') {
+      const meta = document.querySelector('meta[name="tachos-kb-origin"]');
+      const raw = meta ? String(meta.getAttribute('content') || '').trim() : '';
+      if (raw) {
+        try {
+          const parsed = new URL(raw);
+          const isHttps = parsed.protocol === 'https:';
+          const isLocal =
+            parsed.protocol === 'http:' &&
+            (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+          if (isHttps || isLocal) {
+            return `${parsed.origin}/kb/api/v1`;
+          }
+        } catch (_) {
+          // Ignore malformed meta origin and fall back to same-origin /kb/api/v1
+        }
+      }
+    }
+    return '/kb/api/v1';
+  }
+
+  const API_BASE = resolveApiBase();
+  const IS_CROSS_ORIGIN_API = API_BASE.startsWith('http');
   const CONTACT_EMAIL = 'info@tachos.co.uk';
 
   const WORK_AREA_META = {
@@ -263,7 +286,7 @@
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const res = await fetch(url, {
-        credentials: 'same-origin',
+        credentials: IS_CROSS_ORIGIN_API ? 'include' : 'same-origin',
         ...options,
         headers: {
           Accept: 'application/json',

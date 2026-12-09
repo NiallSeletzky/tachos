@@ -730,3 +730,35 @@ test('Live web research enforces SSRF and anti-bot safety, caches results, suppo
   assert.ok(mcpDeepData.result.structuredContent.webSources.length >= 2);
 });
 
+test('explicit TACHOS_CORS_ORIGIN allowlist emits Access-Control-Allow-Credentials and Vary: Origin', async (t) => {
+  const app = createTachosKbServer({
+    dbPath: ':memory:',
+    basePath: '/kb',
+    corsOrigin: 'https://tachos.co.uk,https://www.tachos.co.uk',
+    liveEnabled: false,
+  });
+  app.server.listen(0, '127.0.0.1');
+  await once(app.server, 'listening');
+  t.after(async () => {
+    await app.close();
+  });
+  const baseUrl = `http://127.0.0.1:${app.server.address().port}/kb`;
+
+  const preflight = await fetch(`${baseUrl}/api/v1/status`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://www.tachos.co.uk' },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://www.tachos.co.uk');
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+  assert.equal(preflight.headers.get('vary'), 'Origin');
+
+  const statusRes = await fetch(`${baseUrl}/api/v1/status`, {
+    headers: { Origin: 'https://untrusted.example' },
+  });
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.headers.get('access-control-allow-origin'), 'https://tachos.co.uk');
+  assert.equal(statusRes.headers.get('access-control-allow-credentials'), 'true');
+});
+
+

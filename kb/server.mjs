@@ -308,8 +308,13 @@ export function createTachosKbServer(options = {}) {
   const ENGINEER_COOKIE_NAME = 'tachos_engineer_session';
   const ENGINEER_SESSION_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 
-  const baseHeaders = {
-    'access-control-allow-origin': corsOrigin,
+  const allowedCorsOrigins = String(corsOrigin || '*')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  const isWildcardCors = allowedCorsOrigins.length === 0 || allowedCorsOrigins.includes('*');
+
+  const staticSecurityHeaders = {
     'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
     'access-control-allow-headers': 'Content-Type, Authorization, X-API-Key, Accept, Mcp-Session-Id',
     'access-control-expose-headers': 'Mcp-Session-Id',
@@ -318,10 +323,33 @@ export function createTachosKbServer(options = {}) {
     'x-frame-options': 'SAMEORIGIN'
   };
 
+  const responseCorsMap = new WeakMap();
+
+  function resolveCorsHeaders(req) {
+    if (isWildcardCors) {
+      return {
+        'access-control-allow-origin': '*',
+        ...staticSecurityHeaders
+      };
+    }
+    const reqOrigin = String(req?.headers?.origin || '').trim().replace(/\/+$/, '');
+    const matchedOrigin = allowedCorsOrigins.includes(reqOrigin) ? reqOrigin : allowedCorsOrigins[0];
+    return {
+      'access-control-allow-origin': matchedOrigin,
+      'access-control-allow-credentials': 'true',
+      vary: 'Origin',
+      ...staticSecurityHeaders
+    };
+  }
+
+  function getResponseHeaders(res) {
+    return responseCorsMap.get(res) || resolveCorsHeaders(null);
+  }
+
   function sendJson(res, statusCode, payload, extraHeaders = {}) {
     const body = JSON.stringify(payload);
     res.writeHead(statusCode, {
-      ...baseHeaders,
+      ...getResponseHeaders(res),
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       ...extraHeaders
@@ -331,7 +359,7 @@ export function createTachosKbServer(options = {}) {
 
   function sendText(res, statusCode, text, contentType = 'text/plain; charset=utf-8', extraHeaders = {}) {
     res.writeHead(statusCode, {
-      ...baseHeaders,
+      ...getResponseHeaders(res),
       'content-type': contentType,
       ...extraHeaders
     });
@@ -508,7 +536,7 @@ export function createTachosKbServer(options = {}) {
       if (!stat.isFile()) return false;
       const content = fs.readFileSync(candidate);
       res.writeHead(200, {
-        ...baseHeaders,
+        ...getResponseHeaders(res),
         'content-type': STATIC_MIME_TYPES[ext],
         'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
       });
@@ -520,9 +548,11 @@ export function createTachosKbServer(options = {}) {
   }
 
   async function handleRequest(req, res) {
+    const corsHeaders = resolveCorsHeaders(req);
+    responseCorsMap.set(res, corsHeaders);
     try {
       if (req.method === 'OPTIONS') {
-        res.writeHead(204, baseHeaders);
+        res.writeHead(204, corsHeaders);
         res.end();
         return;
       }
@@ -539,7 +569,7 @@ export function createTachosKbServer(options = {}) {
 
       // 9. POST/GET/DELETE /mcp
       if (routePath === '/mcp') {
-        await handleMcp(req, res, { readJsonBody, sendJson, corsHeaders: baseHeaders, isEngineer });
+        await handleMcp(req, res, { readJsonBody, sendJson, corsHeaders, isEngineer });
         return;
       }
 

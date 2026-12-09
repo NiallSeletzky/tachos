@@ -1,0 +1,11 @@
+[Unit]
+Description=AI VPS Health & Failed-Unit Watchdog
+
+[Service]
+Type=oneshot
+User=aiops
+Group=aiops
+ExecStart=/srv/ai/scripts/watchdog.sh
+TimeoutStartSec=60
+NoNewPrivileges=true
+ProtectSystem=strict
