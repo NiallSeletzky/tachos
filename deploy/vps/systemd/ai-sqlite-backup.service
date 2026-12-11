@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily Online SQLite Backup (tachos-kb & codey-engine)
+
+[Service]
+Type=oneshot
+User=aiops
+Group=aiops
+ExecStart=/srv/ai/scripts/backup-sqlite.sh
+TimeoutStartSec=180
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/ai/backups

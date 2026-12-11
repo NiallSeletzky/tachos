@@ -1,0 +1,10 @@
+[Unit]
+Description=Run TACHOS Specialist Fleet (Developments Mode) twice daily
+
+[Timer]
+OnCalendar=*-*-* 08:15,16:15:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target
