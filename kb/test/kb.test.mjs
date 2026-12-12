@@ -761,4 +761,56 @@ test('explicit TACHOS_CORS_ORIGIN allowlist emits Access-Control-Allow-Credentia
   assert.equal(statusRes.headers.get('access-control-allow-credentials'), 'true');
 });
 
+test('answerQuestion fails over automatically when primary LLM provider errors and Option A VPS config is valid', async () => {
+  const { answerQuestion } = await import('../llm.mjs');
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    const u = String(url);
+    seenUrls.push(u);
+    if (u.includes('api.anthropic.com')) {
+      return new Response(JSON.stringify({ error: { message: 'insufficient credit balance' } }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (u.includes('api.x.ai')) {
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Verify MPO-12 polarity Type A/B/C and inspect end faces per IEC 61300-3-35 [1].' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return new Response('{}', { status: 404 });
+  };
+
+  const result = await answerQuestion({
+    question: 'What polarity checks apply to MPO-12 trunks?',
+    workArea: 'cabling',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-test',
+      XAI_API_KEY: 'xai-test',
+      TACHOS_MULTI_AI: '0',
+    },
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(result.mode, 'llm');
+  assert.equal(result.provider, 'xai');
+  assert.match(result.answer, /MPO-12 polarity/i);
+  assert.ok(seenUrls.some((u) => u.includes('api.anthropic.com')));
+  assert.ok(seenUrls.some((u) => u.includes('api.x.ai')));
+
+  // Verify Option A homepage meta tag and systemd dev timer syntax
+  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const indexHtml = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+  assert.match(indexHtml, /<meta\s+name="tachos-kb-origin"\s+content="https:\/\/ai\.tachos\.co\.uk"/i);
+  const devTimer = fs.readFileSync(
+    path.join(repoRoot, 'deploy', 'vps', 'systemd', 'tachos-specialists-dev.timer'),
+    'utf8'
+  );
+  assert.match(devTimer, /OnCalendar=\*-\*-\*\s+08,16:15:00/);
+});
+
+
 
