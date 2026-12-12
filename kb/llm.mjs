@@ -41,7 +41,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'anthropic' && anthropicKey) {
     return {
       provider: 'anthropic',
-      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest').trim(),
+      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514').trim(),
       isMock: false,
       apiKey: anthropicKey,
       baseUrl: String(env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '')
@@ -797,33 +797,55 @@ export async function answerQuestion({
             })
           : baseContextPrompt;
 
-      const answer = await callConfiguredLlm({
+      const candidateConfigs = [
         config,
-        systemPrompt: activeSystemPrompt,
-        userPrompt: finalPrompt,
-        fetchImpl
-      });
+        ...configuredLive.filter((c) => c.provider !== config.provider)
+      ];
+      let answer = '';
+      let winningConfig = null;
+      for (const candidate of candidateConfigs) {
+        try {
+          answer = await callConfiguredLlm({
+            config: candidate,
+            systemPrompt: activeSystemPrompt,
+            userPrompt: finalPrompt,
+            fetchImpl
+          });
+          if (answer) {
+            winningConfig = candidate;
+            break;
+          }
+        } catch {
+          // Try next configured provider before falling back to deterministic grounded search.
+        }
+      }
 
-      return {
-        answer,
-        mode: 'llm',
-        provider: config.provider,
-        model: config.model,
-        providersUsed,
-        deepResearch: Boolean(deepResearch),
-        specialist: specialist
-          ? {
-              id: specialist.id,
-              username: specialist.username,
-              displayName: specialist.displayName,
-              title: specialist.title,
-              workArea: specialist.workArea
-            }
-          : null,
-        disclaimer: TACHOS_DISCLAIMER,
-        citations,
-        cta: { ...TACHOS_CTA }
-      };
+      if (winningConfig && answer) {
+        const finalProvidersUsed = [
+          winningConfig.provider,
+          ...providersUsed.filter((p) => p !== winningConfig.provider && p !== config.provider)
+        ];
+        return {
+          answer,
+          mode: 'llm',
+          provider: winningConfig.provider,
+          model: winningConfig.model,
+          providersUsed: finalProvidersUsed,
+          deepResearch: Boolean(deepResearch),
+          specialist: specialist
+            ? {
+                id: specialist.id,
+                username: specialist.username,
+                displayName: specialist.displayName,
+                title: specialist.title,
+                workArea: specialist.workArea
+              }
+            : null,
+          disclaimer: TACHOS_DISCLAIMER,
+          citations,
+          cta: { ...TACHOS_CTA }
+        };
+      }
     } catch {
       // Safe fallback to deterministic grounded search without leaking provider secrets.
     }
