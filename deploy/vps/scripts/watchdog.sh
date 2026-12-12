@@ -1,14 +1,57 @@
 #!/usr/bin/env bash
-# Verifies loopback HTTP status endpoints and checks for failed AI systemd units.
+# Self-healing VPS watchdog & self-test script for 82.38.198.37.
+# Checks loopback + public HTTPS status, auto-restarts an unresponsive Node service once,
+# checks SQLite integrity, disk usage, and failed systemd units.
 set -euo pipefail
 
+SELF_TEST="${1:-}"
 FAIL=0
-if ! curl -fsS --max-time 8 http://127.0.0.1:3100/kb/api/v1/status >/dev/null; then
-  echo "ALERT: tachos-kb loopback status check failed" >&2
+
+check_and_heal() {
+  local name="$1"
+  local url="$2"
+  local unit="$3"
+  if curl -fsS --max-time 8 "${url}" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "WARN: ${name} health check failed (${url}) — attempting self-heal restart of ${unit}" >&2
+  sudo -n systemctl restart "${unit}" 2>/dev/null || true
+  sleep 2
+  if curl -fsS --max-time 8 "${url}" >/dev/null 2>&1; then
+    echo "RECOVERED: ${name} healthy after restarting ${unit}"
+    return 0
+  fi
+  echo "ALERT: ${name} still unhealthy after restart (${url})" >&2
+  FAIL=1
+}
+
+check_and_heal "tachos-kb (loopback)" "http://127.0.0.1:3100/kb/api/v1/status" "tachos-kb.service"
+check_and_heal "codey-engine (loopback)" "http://127.0.0.1:4180/engine/api/v1/status" "codey-engine.service"
+
+if ! curl -fsS --max-time 10 "https://ai.tachos.co.uk/kb/api/v1/status" >/dev/null 2>&1; then
+  echo "ALERT: public HTTPS check failed for https://ai.tachos.co.uk/kb/api/v1/status" >&2
   FAIL=1
 fi
-if ! curl -fsS --max-time 8 http://127.0.0.1:4180/engine/api/v1/status >/dev/null; then
-  echo "ALERT: codey-engine loopback status check failed" >&2
+if ! curl -fsS --max-time 10 "https://ai.codey.info/engine/api/v1/status" >/dev/null 2>&1; then
+  echo "ALERT: public HTTPS check failed for https://ai.codey.info/engine/api/v1/status" >&2
+  FAIL=1
+fi
+
+# SQLite quick integrity check
+for db in /srv/ai/data/tachos-kb/tachos-kb.sqlite /srv/ai/data/codey-engine/tavern.db; do
+  if [ -f "${db}" ]; then
+    RES=$(sqlite3 "${db}" "PRAGMA quick_check;" 2>&1 || true)
+    if [ "${RES}" != "ok" ]; then
+      echo "ALERT: SQLite quick_check failed for ${db}: ${RES}" >&2
+      FAIL=1
+    fi
+  fi
+done
+
+# Disk usage guardrail (>85% warns)
+DISK_PCT=$(df -P / | awk 'NR==2 {gsub("%",""); print $5}')
+if [ "${DISK_PCT:-0}" -ge 85 ]; then
+  echo "ALERT: root disk usage is at ${DISK_PCT}%" >&2
   FAIL=1
 fi
 
@@ -17,6 +60,12 @@ if [ -n "${FAILED_UNITS}" ]; then
   echo "ALERT: failed systemd units detected:" >&2
   echo "${FAILED_UNITS}" >&2
   FAIL=1
+fi
+
+if [ "${SELF_TEST}" = "--self-test" ]; then
+  echo "=== Self-Test Summary ==="
+  echo "Disk usage: ${DISK_PCT}%"
+  systemctl list-timers --all 'tachos-*' 'codey-*' 'ai-*' --no-pager || true
 fi
 
 exit "${FAIL}"
