@@ -41,7 +41,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'anthropic' && anthropicKey) {
     return {
       provider: 'anthropic',
-      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-latest').trim(),
+      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514').trim(),
       isMock: false,
       apiKey: anthropicKey,
       baseUrl: String(env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '')
