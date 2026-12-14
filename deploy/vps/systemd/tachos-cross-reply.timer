@@ -1,0 +1,10 @@
+[Unit]
+Description=Run TACHOS Cross-Specialist Peer Replies every 2 hours
+
+[Timer]
+OnCalendar=*-*-* 00/2:50:00
+RandomizedDelaySec=90
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -631,7 +631,14 @@ export function formatSpecialistForumPost({
   quoteExcerpt = ''
 }) {
   const lines = [];
-  const label = kind === 'development' ? 'Technical Development Briefing' : 'Technical Specialist Answer';
+  const labelMap = {
+    development: 'Technical Development Briefing',
+    news: 'Industry News & Telecoms Wire',
+    peer_reply: 'Cross-Discipline Peer Perspective',
+    digest: 'Weekly UK & EU Data Centre Briefing',
+    answer: 'Technical Specialist Answer'
+  };
+  const label = labelMap[kind] || 'Technical Specialist Answer';
   lines.push(`[${specialist.username} — ${specialist.title} | ${label}]`);
   lines.push('');
 
@@ -642,9 +649,10 @@ export function formatSpecialistForumPost({
     lines.push('');
   }
 
-  if (kind === 'development' && sourceItem) {
+  if ((kind === 'development' || kind === 'news') && sourceItem) {
+    const headingTag = kind === 'news' ? 'Story' : 'Development';
     if (title || sourceItem.title) {
-      lines.push(`[b]Development:[/b] ${title || sourceItem.title}`);
+      lines.push(`[b]${headingTag}:[/b] ${title || sourceItem.title}`);
     }
     if (sourceItem.source) {
       lines.push(`[b]Source:[/b] ${sourceItem.source}${sourceItem.publishedAt ? ` (${sourceItem.publishedAt.slice(0, 10)})` : ''}`);
@@ -670,6 +678,10 @@ export function formatSpecialistForumPost({
   }
 
   lines.push('');
-  lines.push(`[i]${TACHOS_DISCLAIMER}[/i]`);
+  if (kind === 'news' || kind === 'digest') {
+    lines.push('[i]TACHOS Industry News Wire — automated editorial summary with direct source attribution. Check the original publisher link for full details.[/i]');
+  } else {
+    lines.push(`[i]${TACHOS_DISCLAIMER}[/i]`);
+  }
   return lines.join('\n').slice(0, 5800);
 }

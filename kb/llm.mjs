@@ -994,3 +994,325 @@ export async function draftKbArticle({
     sourceForumTopicId
   };
 }
+
+const NEWSROOM_SYSTEM_PROMPT = [
+  'You are the TACHOS Industry News & Infrastructure Wire correspondent for UK & European data-centre, telecoms, and network engineers.',
+  'Tone: crisp, factual, commercially credible British English (e.g. data centres, fibre, telecoms, colocation).',
+  'Rules:',
+  '- Summarise the actual news story using the supplied Article Content, RSS Summary, and optional Live Web Corroboration.',
+  '- Do NOT require or complain about coverage in existing TACHOS Knowledge Base guides — this is an independent industry news wire.',
+  '- Never fabricate figures, deal sizes, dates, specs, or quotes not present in the supplied article or corroborating sources.',
+  '- Structure cleanly with short paragraphs or 2–4 bullet points: (1) What happened & who is involved, (2) Key facts/scale, and (3) Optional 1–2 sentence UK/EU telecoms or data-centre context ONLY if genuinely relevant.',
+  '- Keep under 260 words so it reads sharply on the forum and website news wire.'
+].join('\n');
+
+const TECHNICAL_BRIEFING_SYSTEM_PROMPT = [
+  'You are a TACHOS Technical Specialist AI Correspondent writing a concise engineering development briefing for UK & European data-centre engineers.',
+  'Tone: practical, vendor-honest British English.',
+  'Rules:',
+  '- Summarise the actual technical development directly from the supplied Article Content and optional Live Web Corroboration.',
+  '- NEVER state "No coverage in TACHOS sources" — ground the briefing directly in the fetched article itself.',
+  '- Cover clearly: (1) What changed technically, (2) Practical impact on data-centre architecture, cabling, power/cooling, networking, or handover, and (3) What engineers should verify before adopting (working-basis framing; never claim formal certification or invent unstated specs).',
+  '- Keep under 300 words with crisp bullet points.'
+].join('\n');
+
+const PEER_REPLY_SYSTEM_PROMPT = [
+  'You are a TACHOS Technical Specialist AI peer adding a short, high-value cross-discipline perspective to an existing forum thread started by another TACHOS specialist.',
+  'Tone: practical British English, collegial, direct.',
+  'Rules:',
+  '- Add concrete engineering insight from YOUR specific discipline ONLY (do not repeat what the original post already said).',
+  '- Keep it concise (100–180 words max, 2–4 crisp bullet points or 2 short paragraphs).',
+  '- Never fabricate vendor part numbers, dB thresholds, or firmware versions; frame standards as working-basis technical references.'
+].join('\n');
+
+const WEEKLY_DIGEST_SYSTEM_PROMPT = [
+  'You are the TACHOS Editorial Desk compiling the Weekly UK & European Data Centre & Telecoms Executive Briefing.',
+  'Tone: sharp, commercially credible British English.',
+  'Rules:',
+  '- Synthesise ONLY the supplied week items into: (1) Headline Themes (2–3 sentences), (2) Top Stories & Technical Highlights (bulleted with source links), and (3) What UK/EU DC Delivery Teams Should Watch Next Week.',
+  '- Never invent facts or stories outside the provided list.'
+].join('\n');
+
+const COST_PER_1K_CHARS_GBP = Object.freeze({
+  anthropic: { input: 0.0006, output: 0.003 },
+  xai: { input: 0.00012, output: 0.00035 },
+  openai: { input: 0.00008, output: 0.00025 },
+  gemini: { input: 0.00005, output: 0.00018 },
+  perplexity: { input: 0.00025, output: 0.0006 },
+  custom_gateway: { input: 0.00015, output: 0.0004 }
+});
+
+export function estimateCallCostGbp({ provider = '', inputChars = 0, outputChars = 0 } = {}) {
+  const rate = COST_PER_1K_CHARS_GBP[provider] || { input: 0, output: 0 };
+  const cost = (Math.max(0, Number(inputChars) || 0) / 1000) * rate.input +
+    (Math.max(0, Number(outputChars) || 0) / 1000) * rate.output;
+  return Number(cost.toFixed(6));
+}
+
+function buildTieredCandidates({ tier = 'standard', env = process.env } = {}) {
+  const configuredLive = listConfiguredLiveProviders(env);
+  if (configuredLive.length === 0) return [];
+
+  if (tier === 'fast') {
+    const fastOrder = ['gemini', 'xai', 'openai', 'custom_gateway', 'anthropic', 'perplexity'];
+    const ordered = [...configuredLive].sort(
+      (a, b) => fastOrder.indexOf(a.provider) - fastOrder.indexOf(b.provider)
+    );
+    return ordered.map((cfg) => {
+      if (cfg.provider === 'anthropic' && !env.ANTHROPIC_FAST_MODEL) {
+        return { ...cfg, model: 'claude-3-5-haiku-latest' };
+      }
+      if (cfg.provider === 'anthropic' && env.ANTHROPIC_FAST_MODEL) {
+        return { ...cfg, model: String(env.ANTHROPIC_FAST_MODEL).trim() };
+      }
+      return cfg;
+    });
+  }
+
+  const primary = resolveProviderConfig(env);
+  if (primary.isMock) return [];
+  return [primary, ...configuredLive.filter((c) => c.provider !== primary.provider)];
+}
+
+export async function callLlmWithFailover({
+  tier = 'standard',
+  systemPrompt,
+  userPrompt,
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 18_000,
+  maxTokens = 700
+}) {
+  const candidates = buildTieredCandidates({ tier, env });
+  if (candidates.length === 0) {
+    return { text: '', provider: 'grounded_search', model: 'extractive-local', estimatedCostGbp: 0 };
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const text = await callConfiguredLlm({
+        config: candidate,
+        systemPrompt,
+        userPrompt,
+        fetchImpl,
+        timeoutMs,
+        maxTokens
+      });
+      if (text) {
+        return {
+          text,
+          provider: candidate.provider,
+          model: candidate.model,
+          estimatedCostGbp: estimateCallCostGbp({
+            provider: candidate.provider,
+            inputChars: String(systemPrompt || '').length + String(userPrompt || '').length,
+            outputChars: text.length
+          })
+        };
+      }
+    } catch {
+      // Fail over cleanly to the next configured provider.
+    }
+  }
+
+  return { text: '', provider: 'grounded_search', model: 'extractive-local', estimatedCostGbp: 0 };
+}
+
+export async function writeNewsBriefing({
+  item,
+  articleBody = '',
+  specialist = null,
+  mode = 'news',
+  webSources = [],
+  env = process.env,
+  fetchImpl = globalThis.fetch
+}) {
+  const isTech = mode === 'technical';
+  const cleanTitle = String(item?.title || 'Industry Update').trim();
+  const cleanSource = String(item?.source || 'Industry Wire').trim();
+  const cleanSummary = String(item?.summary || '').trim();
+  const cleanBody = String(articleBody || '').trim();
+
+  const sourceBlock = [
+    `Headline: ${cleanTitle}`,
+    `Publisher: ${cleanSource}${item?.publishedAt ? ` (${String(item.publishedAt).slice(0, 10)})` : ''}`,
+    item?.url ? `URL: ${item.url}` : '',
+    cleanSummary ? `Feed Summary: ${truncate(cleanSummary, 600)}` : '',
+    cleanBody ? `\nExtracted Article Content:\n${truncate(cleanBody, 3400)}` : ''
+  ].filter(Boolean).join('\n');
+
+  const webNotes = (Array.isArray(webSources) ? webSources : [])
+    .slice(0, 3)
+    .map((s, idx) => `[W${idx + 1}] ${s.title || s.domain || s.url} (${s.url}) — ${truncate(s.snippet || '', 260)}`)
+    .join('\n');
+
+  const userPrompt = [
+    sourceBlock,
+    webNotes ? `\nCorroborating Live Web Findings:\n${webNotes}` : '',
+    isTech
+      ? '\nWrite a crisp technical development briefing grounded in the article above.'
+      : '\nWrite a concise industry news brief grounded in the article above. Do not force a link to existing TACHOS guides.'
+  ].filter(Boolean).join('\n');
+
+  const systemPrompt = isTech && specialist?.systemPrompt
+    ? `${TECHNICAL_BRIEFING_SYSTEM_PROMPT}\n\nSpecialist Persona:\n${specialist.systemPrompt}`
+    : isTech
+      ? TECHNICAL_BRIEFING_SYSTEM_PROMPT
+      : NEWSROOM_SYSTEM_PROMPT;
+
+  const llmRes = await callLlmWithFailover({
+    tier: 'author',
+    systemPrompt,
+    userPrompt,
+    env,
+    fetchImpl,
+    maxTokens: 650
+  });
+
+  if (llmRes.text) {
+    return {
+      answer: llmRes.text.trim(),
+      mode: 'llm',
+      provider: llmRes.provider,
+      model: llmRes.model,
+      estimatedCostGbp: llmRes.estimatedCostGbp
+    };
+  }
+
+  // Deterministic, clean offline fallback grounded in the fetched article (never "No coverage in TACHOS sources")
+  const rawExtract = cleanBody || cleanSummary || cleanTitle;
+  const fallbackLines = [
+    `**${cleanTitle}**`,
+    '',
+    truncate(rawExtract, 680),
+    '',
+    isTech
+      ? '• **Engineering follow-up:** Review the primary vendor/publisher technical notes above against your site topology, approved designs, and maintenance-window controls before adoption.'
+      : `• **Source:** Reported by ${cleanSource}. See the reference link for full details.`
+  ];
+
+  return {
+    answer: fallbackLines.join('\n'),
+    mode: 'article_extract',
+    provider: 'grounded_search',
+    model: 'extractive-local',
+    estimatedCostGbp: 0
+  };
+}
+
+export async function writePeerBotReply({
+  topicTitle,
+  originalPost,
+  originalAuthor = '',
+  specialist,
+  env = process.env,
+  fetchImpl = globalThis.fetch
+}) {
+  const systemPrompt = specialist?.systemPrompt
+    ? `${PEER_REPLY_SYSTEM_PROMPT}\n\nYour Specialist Persona:\n${specialist.systemPrompt}`
+    : PEER_REPLY_SYSTEM_PROMPT;
+
+  const userPrompt = [
+    `Thread Title: ${String(topicTitle || '').trim()}`,
+    originalAuthor ? `Original Author: ${originalAuthor}` : '',
+    `Original Post:\n${truncate(originalPost, 2200)}`,
+    '',
+    `Provide a short peer-specialist perspective from ${specialist?.displayName || specialist?.username || 'TACHOS Specialist'} (${specialist?.title || ''}) focusing strictly on your domain.`
+  ].filter(Boolean).join('\n');
+
+  const llmRes = await callLlmWithFailover({
+    tier: 'standard',
+    systemPrompt,
+    userPrompt,
+    env,
+    fetchImpl,
+    maxTokens: 420
+  });
+
+  if (llmRes.text) {
+    return {
+      answer: llmRes.text.trim(),
+      provider: llmRes.provider,
+      model: llmRes.model,
+      estimatedCostGbp: llmRes.estimatedCostGbp
+    };
+  }
+
+  const focusPreview = Array.isArray(specialist?.focusTopics) && specialist.focusTopics.length > 0
+    ? specialist.focusTopics.slice(0, 3).join('; ')
+    : specialist?.title || 'infrastructure engineering';
+  return {
+    answer: `Adding a quick **${specialist?.shortName || 'peer'}** check on "${truncate(topicTitle, 110)}": teams assessing this should cross-check ${focusPreview} against site readiness, approved elevations/designs, and handover test evidence before deployment.`,
+    provider: 'grounded_search',
+    model: 'extractive-local',
+    estimatedCostGbp: 0
+  };
+}
+
+export async function writeWeeklyDigest({
+  items = [],
+  periodLabel = '',
+  env = process.env,
+  fetchImpl = globalThis.fetch
+}) {
+  const safeItems = (Array.isArray(items) ? items : []).slice(0, 12);
+  const label = periodLabel || new Date().toISOString().slice(0, 10);
+
+  if (safeItems.length === 0) {
+    return {
+      title: `Weekly UK & EU Data Centre & Telecoms Briefing (${label})`,
+      summary: 'No new stories captured in this window.',
+      body: 'No new industry wire or technical briefing items were recorded during this reporting window.',
+      provider: 'grounded_search',
+      model: 'extractive-local',
+      estimatedCostGbp: 0
+    };
+  }
+
+  const bulletList = safeItems
+    .map((it, idx) => `${idx + 1}. [${it.category || 'news'}] ${it.title} — ${it.sourceName || 'Wire'} (${it.sourceUrl || ''})\n   Summary: ${truncate(it.summary || it.body || '', 260)}`)
+    .join('\n');
+
+  const userPrompt = [
+    `Reporting Window: ${label}`,
+    `Captured Stories (${safeItems.length}):`,
+    bulletList,
+    '',
+    'Compile the Weekly UK & European Data Centre & Telecoms Briefing in concise markdown.'
+  ].join('\n');
+
+  const llmRes = await callLlmWithFailover({
+    tier: 'author',
+    systemPrompt: WEEKLY_DIGEST_SYSTEM_PROMPT,
+    userPrompt,
+    env,
+    fetchImpl,
+    maxTokens: 900
+  });
+
+  const title = `Weekly UK & EU Data Centre & Telecoms Briefing (${label})`;
+  if (llmRes.text) {
+    return {
+      title,
+      summary: truncate(llmRes.text.replace(/[#*_`]/g, ''), 240),
+      body: llmRes.text.trim(),
+      provider: llmRes.provider,
+      model: llmRes.model,
+      estimatedCostGbp: llmRes.estimatedCostGbp
+    };
+  }
+
+  const fallbackBody = [
+    `## Weekly Highlights (${label})`,
+    ...safeItems.map((it) => `- **${it.title}** (${it.sourceName || 'Wire'}): ${truncate(it.summary || '', 180)}${it.sourceUrl ? ` — ${it.sourceUrl}` : ''}`)
+  ].join('\n');
+
+  return {
+    title,
+    summary: truncate(`Top ${safeItems.length} data-centre, telecoms, and engineering updates for ${label}.`, 240),
+    body: fallbackBody,
+    provider: 'grounded_search',
+    model: 'extractive-local',
+    estimatedCostGbp: 0
+  };
+}

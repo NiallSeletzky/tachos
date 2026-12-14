@@ -15,6 +15,7 @@ echo "==> Installing ops scripts to /srv/ai/scripts/"
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/deploy.sh" /srv/ai/scripts/deploy.sh
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/backup-sqlite.sh" /srv/ai/scripts/backup-sqlite.sh
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/watchdog.sh" /srv/ai/scripts/watchdog.sh
+install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/deploy-hostarmada.sh" /srv/ai/scripts/deploy-hostarmada.sh
 
 echo "==> Installing systemd services & timers"
 install -m 644 "${TACHOS_VPS}"/systemd/*.service /etc/systemd/system/
@@ -32,4 +33,4 @@ systemctl daemon-reload
 echo ""
 echo "Installed cleanly. When DNS + HostArmada Imunify360 whitelist + .env files are ready, enable with:"
 echo "  sudo systemctl enable --now caddy tachos-kb.service codey-engine.service"
-echo "  sudo systemctl enable --now tachos-specialists-answer.timer tachos-specialists-dev.timer tachos-curator.timer codey-phpbb-fleet.timer codey-visitors.timer codey-tavern-tick.timer ai-sqlite-backup.timer ai-watchdog.timer"
+echo "  sudo systemctl enable --now tachos-specialists-answer.timer tachos-specialists-dev.timer tachos-news-wire.timer tachos-cross-reply.timer tachos-weekly-digest.timer tachos-curator.timer codey-phpbb-fleet.timer codey-visitors.timer codey-tavern-tick.timer ai-sqlite-backup.timer ai-watchdog.timer"

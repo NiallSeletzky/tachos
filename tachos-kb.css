@@ -1488,6 +1488,34 @@ body.tk-modal-open {
   }
 }
 
+.tk-news-wire__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.tk-news-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tk-news-card__meta {
+  font-size: 0.78rem;
+  color: rgba(230, 238, 248, 0.68);
+}
+
+.tk-news-card__actions {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (max-width: 680px) {
   .tachos-cta-bar {
     padding: 16px 14px;

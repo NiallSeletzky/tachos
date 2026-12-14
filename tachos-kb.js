@@ -2247,6 +2247,118 @@
     openSurveyModal(trigger.dataset.workArea || '', trigger);
   });
 
+  /* Live Industry News & Technical Wire (served from VPS ai.tachos.co.uk/kb/api/v1/news) */
+  const newsSection = document.getElementById('news-wire');
+  const newsGrid = document.getElementById('news-wire-grid');
+  const newsFilters = document.getElementById('news-wire-filters');
+  const newsRssLink = document.getElementById('news-wire-rss');
+  let activeNewsCategory = 'all';
+
+  function formatNewsDate(raw) {
+    if (!raw) return '';
+    try {
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function renderNewsWire(items) {
+    if (!newsSection || !newsGrid) return;
+    if (!Array.isArray(items) || items.length === 0) {
+      if (activeNewsCategory === 'all') {
+        newsSection.hidden = true;
+      } else {
+        newsGrid.replaceChildren(
+          el('div', { className: 'kb-empty', textContent: 'No items in this category yet.' })
+        );
+      }
+      return;
+    }
+
+    newsSection.hidden = false;
+    const cards = items.map((item) => {
+      const catLabel =
+        item.category === 'digest'
+          ? 'Weekly Digest'
+          : item.category === 'technical'
+            ? 'Technical Briefing'
+            : 'Industry News';
+      const metaParts = [item.sourceName || 'TACHOS Wire', formatNewsDate(item.publishedAt)].filter(Boolean).join(' · ');
+      const actions = [];
+      if (item.forumUrl && /^https?:\/\//i.test(item.forumUrl)) {
+        actions.push(
+          el('a', {
+            className: 'tk-btn tk-btn--teal tk-btn--sm',
+            href: item.forumUrl,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            textContent: 'Discuss in Forum ↗'
+          })
+        );
+      }
+      if (item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl) && item.sourceUrl !== item.forumUrl) {
+        actions.push(
+          el('a', {
+            className: 'tk-btn tk-btn--ghost tk-btn--sm',
+            href: item.sourceUrl,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            textContent: 'Source ↗'
+          })
+        );
+      }
+      return el(
+        'article',
+        { className: `kb-card tk-news-card tk-news-card--${item.category || 'news'}` },
+        el(
+          'div',
+          { className: 'kb-card__top' },
+          el('span', { className: `kb-badge ${item.category === 'technical' ? 'kb-badge--ai' : 'kb-badge--verified'}`, textContent: catLabel }),
+          el('span', { className: 'tk-news-card__meta', textContent: metaParts })
+        ),
+        el('h3', { className: 'kb-card__title', textContent: item.title || 'Industry Update' }),
+        el('p', { className: 'kb-card__summary', textContent: item.summary || '' }),
+        actions.length > 0 ? el('div', { className: 'tk-news-card__actions' }, ...actions) : null
+      );
+    });
+
+    newsGrid.replaceChildren(...cards);
+  }
+
+  async function loadNewsWire(category = activeNewsCategory) {
+    if (!newsSection || !newsGrid) return;
+    activeNewsCategory = category || 'all';
+    if (newsRssLink) {
+      newsRssLink.href = `${API_BASE}/news/rss.xml`;
+    }
+    try {
+      const qs = new URLSearchParams({ category: activeNewsCategory, limit: '6' });
+      const data = await fetchJson(`${API_BASE}/news?${qs.toString()}`, {}, 7000);
+      renderNewsWire(Array.isArray(data?.items) ? data.items : []);
+    } catch (_) {
+      if (activeNewsCategory === 'all') {
+        newsSection.hidden = true;
+      }
+    }
+  }
+
+  if (newsFilters) {
+    newsFilters.addEventListener('click', (evt) => {
+      const btn = evt.target && evt.target.closest ? evt.target.closest('[data-news-category]') : null;
+      if (!btn) return;
+      const cat = btn.dataset.newsCategory || 'all';
+      newsFilters.querySelectorAll('[data-news-category]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      loadNewsWire(cat);
+    });
+  }
+
   /* Wire drawers and boot live data with graceful static fallback */
   wireDrawerChrome(readerBackdrop);
   wireDrawerChrome(threadBackdrop);
@@ -2255,6 +2367,7 @@
   syncFilterButtons();
   loadKbStatus();
   loadArticles();
+  loadNewsWire('all');
   loadSpecialists();
   loadForumTopics('');
 })();
