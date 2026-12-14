@@ -812,6 +812,61 @@ export class TachosKbStore {
       CREATE INDEX IF NOT EXISTS idx_specialist_activity_specialist ON specialist_activity(specialist_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_specialist_activity_url_hash ON specialist_activity(source_url_hash);
       CREATE INDEX IF NOT EXISTS idx_specialist_activity_topic_post ON specialist_activity(topic_id, post_id, specialist_id);
+
+      CREATE TABLE IF NOT EXISTS news_wire (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT UNIQUE NOT NULL,
+        category TEXT NOT NULL DEFAULT 'news' CHECK (category IN ('news', 'technical', 'digest')),
+        specialist_id TEXT NOT NULL DEFAULT 'news-wire',
+        author_name TEXT NOT NULL DEFAULT 'News_Bot',
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        body TEXT NOT NULL,
+        source_name TEXT NOT NULL DEFAULT '',
+        source_url TEXT NOT NULL DEFAULT '',
+        source_url_hash TEXT NOT NULL DEFAULT '',
+        board_id TEXT NOT NULL DEFAULT '',
+        topic_id TEXT NOT NULL DEFAULT '',
+        forum_url TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'draft', 'rejected')),
+        provider TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        published_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_news_wire_category ON news_wire(category, status, published_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_news_wire_url_hash ON news_wire(source_url_hash);
+
+      CREATE TABLE IF NOT EXISTS bot_peer_replies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        topic_id TEXT NOT NULL,
+        board_id TEXT NOT NULL DEFAULT '',
+        specialist_id TEXT NOT NULL,
+        reply_post_id TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(topic_id, specialist_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_bot_peer_replies_topic ON bot_peer_replies(topic_id);
+
+      CREATE TABLE IF NOT EXISTS ai_spend_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        month_key TEXT NOT NULL,
+        task_type TEXT NOT NULL,
+        provider TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        estimated_cost_gbp REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_ai_spend_month ON ai_spend_ledger(month_key, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS bot_controls (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
 
     try {
@@ -1847,6 +1902,272 @@ export class TachosKbStore {
       };
     }
     return map;
+  }
+
+  upsertNewsWireItem({
+    slug,
+    category = 'news',
+    specialistId = 'news-wire',
+    authorName = 'News_Bot',
+    title,
+    summary = '',
+    body = '',
+    sourceName = '',
+    sourceUrl = '',
+    boardId = '',
+    topicId = '',
+    forumUrl = '',
+    status = 'published',
+    provider = '',
+    model = '',
+    publishedAt = ''
+  }) {
+    const cleanSlug = String(slug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90)
+      || `wire-${Date.now()}`;
+    const cleanCategory = ['news', 'technical', 'digest'].includes(category) ? category : 'news';
+    const cleanStatus = ['published', 'draft', 'rejected'].includes(status) ? status : 'published';
+    const cleanUrl = String(sourceUrl || '').trim();
+    const urlHash = cleanUrl
+      ? crypto.createHash('sha256').update(cleanUrl.toLowerCase()).digest('hex').slice(0, 32)
+      : '';
+    const now = new Date().toISOString();
+    const pubAt = String(publishedAt || '').trim() || now;
+
+    this.db.prepare(`
+      INSERT INTO news_wire (
+        slug, category, specialist_id, author_name, title, summary, body,
+        source_name, source_url, source_url_hash, board_id, topic_id, forum_url,
+        status, provider, model, published_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(slug) DO UPDATE SET
+        category = excluded.category,
+        specialist_id = excluded.specialist_id,
+        author_name = excluded.author_name,
+        title = excluded.title,
+        summary = excluded.summary,
+        body = excluded.body,
+        source_name = excluded.source_name,
+        source_url = excluded.source_url,
+        source_url_hash = excluded.source_url_hash,
+        board_id = COALESCE(NULLIF(excluded.board_id, ''), news_wire.board_id),
+        topic_id = COALESCE(NULLIF(excluded.topic_id, ''), news_wire.topic_id),
+        forum_url = COALESCE(NULLIF(excluded.forum_url, ''), news_wire.forum_url),
+        status = excluded.status,
+        provider = excluded.provider,
+        model = excluded.model,
+        published_at = excluded.published_at
+    `).run(
+      cleanSlug,
+      cleanCategory,
+      String(specialistId || 'news-wire'),
+      String(authorName || 'News_Bot').slice(0, 80),
+      String(title || 'Industry Update').slice(0, 220),
+      String(summary || '').slice(0, 500),
+      String(body || '').slice(0, 12000),
+      String(sourceName || '').slice(0, 120),
+      cleanUrl,
+      urlHash,
+      String(boardId || ''),
+      String(topicId || ''),
+      String(forumUrl || ''),
+      cleanStatus,
+      String(provider || ''),
+      String(model || ''),
+      pubAt,
+      now
+    );
+
+    return this.getNewsWireItemBySlug(cleanSlug);
+  }
+
+  _mapNewsRow(row) {
+    if (!row) return null;
+    return {
+      id: Number(row.id),
+      slug: row.slug,
+      category: row.category,
+      specialistId: row.specialist_id,
+      authorName: row.author_name,
+      title: row.title,
+      summary: row.summary,
+      body: row.body,
+      sourceName: row.source_name,
+      sourceUrl: row.source_url,
+      boardId: row.board_id,
+      topicId: row.topic_id,
+      forumUrl: row.forum_url,
+      status: row.status,
+      provider: row.provider,
+      model: row.model,
+      publishedAt: row.published_at,
+      createdAt: row.created_at
+    };
+  }
+
+  getNewsWireItemBySlug(slug) {
+    const clean = String(slug || '').trim().toLowerCase();
+    if (!clean) return null;
+    const row = this.db.prepare('SELECT * FROM news_wire WHERE slug = ? LIMIT 1').get(clean);
+    return this._mapNewsRow(row);
+  }
+
+  listNewsWireItems({ category = '', status = 'published', limit = 20 } = {}) {
+    const clauses = [];
+    const params = [];
+    if (category && category !== 'all') {
+      clauses.push('category = ?');
+      params.push(String(category));
+    }
+    if (status && status !== 'all') {
+      clauses.push('status = ?');
+      params.push(String(status));
+    }
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const parsedLimit = Math.max(1, Math.min(Number(limit) || 20, 100));
+    const rows = this.db
+      .prepare(`SELECT * FROM news_wire ${whereSql} ORDER BY published_at DESC, id DESC LIMIT ?`)
+      .all(...params, parsedLimit);
+    return rows.map((r) => this._mapNewsRow(r));
+  }
+
+  updateNewsWireStatus(slug, status) {
+    const cleanStatus = ['published', 'draft', 'rejected'].includes(status) ? status : null;
+    if (!cleanStatus) return null;
+    const cleanSlug = String(slug || '').trim().toLowerCase();
+    const res = this.db
+      .prepare('UPDATE news_wire SET status = ? WHERE slug = ?')
+      .run(cleanStatus, cleanSlug);
+    if (!res.changes) return null;
+    return this.getNewsWireItemBySlug(cleanSlug);
+  }
+
+  hasPublishedNewsUrl(sourceUrl) {
+    const cleanUrl = String(sourceUrl || '').trim();
+    if (!cleanUrl) return false;
+    const urlHash = crypto.createHash('sha256').update(cleanUrl.toLowerCase()).digest('hex').slice(0, 32);
+    const inWire = this.db
+      .prepare('SELECT id FROM news_wire WHERE source_url_hash = ? LIMIT 1')
+      .get(urlHash);
+    if (inWire) return true;
+    return this.hasPostedDevelopmentUrl(cleanUrl);
+  }
+
+  recordBotPeerReply({ topicId, boardId = '', specialistId, replyPostId = '' }) {
+    const now = new Date().toISOString();
+    this.db.prepare(`
+      INSERT OR IGNORE INTO bot_peer_replies (topic_id, board_id, specialist_id, reply_post_id, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(String(topicId || ''), String(boardId || ''), String(specialistId || ''), String(replyPostId || ''), now);
+  }
+
+  countBotPeerReplies(topicId) {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM bot_peer_replies WHERE topic_id = ?')
+      .get(String(topicId || ''));
+    return Number(row?.cnt ?? 0);
+  }
+
+  hasBotPeerReplied(topicId, specialistId) {
+    const row = this.db
+      .prepare('SELECT id FROM bot_peer_replies WHERE topic_id = ? AND specialist_id = ? LIMIT 1')
+      .get(String(topicId || ''), String(specialistId || ''));
+    return Boolean(row);
+  }
+
+  recordAiSpend({ taskType = 'general', provider = '', model = '', estimatedCostGbp = 0 } = {}) {
+    const cost = Math.max(0, Number(estimatedCostGbp) || 0);
+    const now = new Date().toISOString();
+    const monthKey = now.slice(0, 7);
+    this.db.prepare(`
+      INSERT INTO ai_spend_ledger (month_key, task_type, provider, model, estimated_cost_gbp, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(monthKey, String(taskType || 'general'), String(provider || ''), String(model || ''), cost, now);
+    return { monthKey, estimatedCostGbp: cost, createdAt: now };
+  }
+
+  getMonthlyAiSpend(monthKey = new Date().toISOString().slice(0, 7)) {
+    const totals = this.db.prepare(`
+      SELECT
+        COUNT(*) AS call_count,
+        COALESCE(SUM(estimated_cost_gbp), 0) AS total_gbp
+      FROM ai_spend_ledger
+      WHERE month_key = ?
+    `).get(monthKey);
+    const byTask = this.db.prepare(`
+      SELECT task_type, COUNT(*) AS calls, COALESCE(SUM(estimated_cost_gbp), 0) AS cost_gbp
+      FROM ai_spend_ledger
+      WHERE month_key = ?
+      GROUP BY task_type
+    `).all(monthKey);
+    const controls = this.getBotControls();
+    const capGbp = Number(controls.monthlyBudgetGbp ?? process.env.TACHOS_MONTHLY_BUDGET_GBP ?? 25);
+    const spentGbp = Number((Number(totals?.total_gbp ?? 0)).toFixed(4));
+    return {
+      monthKey,
+      callCount: Number(totals?.call_count ?? 0),
+      spentGbp,
+      capGbp,
+      remainingGbp: Number(Math.max(0, capGbp - spentGbp).toFixed(4)),
+      budgetExceeded: capGbp > 0 && spentGbp >= capGbp,
+      byTask: byTask.map((r) => ({
+        taskType: r.task_type,
+        calls: Number(r.calls ?? 0),
+        costGbp: Number((Number(r.cost_gbp ?? 0)).toFixed(4))
+      }))
+    };
+  }
+
+  getBotControls() {
+    const defaults = {
+      autonomyMode: 'autonomous', // 'autonomous' | 'draft' | 'paused'
+      newsWireEnabled: true,
+      technicalDevelopmentsEnabled: true,
+      crossBotRepliesEnabled: true,
+      maxCrossRepliesPerTopic: 2,
+      weeklyDigestEnabled: true,
+      webmasterPrEnabled: false,
+      monthlyBudgetGbp: Number(process.env.TACHOS_MONTHLY_BUDGET_GBP) || 25
+    };
+    const rows = this.db.prepare('SELECT key, value_json FROM bot_controls').all();
+    const out = { ...defaults };
+    for (const row of rows) {
+      out[row.key] = safeJsonParse(row.value_json, out[row.key]);
+    }
+    return out;
+  }
+
+  setBotControls(patch = {}) {
+    const allowedKeys = new Set([
+      'autonomyMode',
+      'newsWireEnabled',
+      'technicalDevelopmentsEnabled',
+      'crossBotRepliesEnabled',
+      'maxCrossRepliesPerTopic',
+      'weeklyDigestEnabled',
+      'webmasterPrEnabled',
+      'monthlyBudgetGbp'
+    ]);
+    const now = new Date().toISOString();
+    const upsert = this.db.prepare(`
+      INSERT INTO bot_controls (key, value_json, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+    `);
+    for (const [key, rawVal] of Object.entries(patch || {})) {
+      if (!allowedKeys.has(key)) continue;
+      let val = rawVal;
+      if (key === 'autonomyMode') {
+        if (!['autonomous', 'draft', 'paused'].includes(rawVal)) continue;
+      } else if (key === 'maxCrossRepliesPerTopic') {
+        val = Math.max(0, Math.min(Number(rawVal) || 0, 3));
+      } else if (key === 'monthlyBudgetGbp') {
+        val = Math.max(0, Math.min(Number(rawVal) || 25, 1000));
+      } else {
+        val = Boolean(rawVal);
+      }
+      upsert.run(key, JSON.stringify(val), now);
+    }
+    return this.getBotControls();
   }
 
   close() {

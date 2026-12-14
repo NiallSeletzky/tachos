@@ -31,7 +31,8 @@ const KNOWN_SPECIALIST_PATTERNS = Object.freeze([
   { id: 'cisco-generalist', username: 'CiscoOps_AI', phpbbBot: 'Net_Bot', re: /\b(?:ciscoops_ai|cisco\s*(?:generalist|networking|ops)\s*(?:specialist|expert|ai)?)\b/i },
   { id: 'rack-thermal', username: 'RackThermal_AI', phpbbBot: 'Rack_Bot', re: /\b(?:rackthermal_ai|rack_bot|rack\s*[&/]\s*thermal\s*(?:specialist|expert|ai))\b/i },
   { id: 'delivery-handover', username: 'DeliveryQA_AI', phpbbBot: 'PM_Bot', re: /\b(?:deliveryqa_ai|pm_bot|project\s*delivery\s*(?:specialist|expert|ai)|delivery\s*[&/]\s*handover\s*(?:specialist|expert|ai))\b/i },
-  { id: 'doc-handover', username: 'Doc_Bot', phpbbBot: 'Doc_Bot', re: /\b(?:doc_bot|docqa_ai|documentation\s*[&/]\s*handover\s*(?:specialist|expert|ai))\b/i }
+  { id: 'doc-handover', username: 'Doc_Bot', phpbbBot: 'Doc_Bot', re: /\b(?:doc_bot|docqa_ai|documentation\s*[&/]\s*handover\s*(?:specialist|expert|ai))\b/i },
+  { id: 'news-wire', username: 'NewsWire_AI', phpbbBot: 'News_Bot', re: /\b(?:newswire_ai|news_bot|wire_bot|industry\s*news\s*(?:wire|desk|bot|ai))\b/i }
 ]);
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -910,6 +911,7 @@ export function createPhpbbClient({
       });
 
       const errors = extractErrors(replyPost.text);
+      const messages = extractMessages(replyPost.text);
       if (replyPost.status >= 400 || isChallengePage(replyPost.text) || errors.length > 0) {
         const err = new Error(errors[0] || `phpBB reply failed with HTTP ${replyPost.status}`);
         err.statusCode = 502;
@@ -919,6 +921,7 @@ export function createPhpbbClient({
 
       const postIdMatch = replyPost.url.match(/[?&]p=(\d+)/) || replyPost.text.match(/id=["']p(\d+)["']/);
       const postId = postIdMatch ? String(postIdMatch[1]) : `live_${Date.now()}`;
+      const pendingApproval = messages.some((m) => /approved by a moderator/i.test(m));
       const now = new Date().toISOString();
       const identity = detectPostIdentity(activeUser, message);
       const postHref = `${baseUrl}/viewtopic.php?t=${encodeURIComponent(topicId)}#p${encodeURIComponent(postId)}`;
@@ -936,6 +939,7 @@ export function createPhpbbClient({
         body: String(message || ''),
         url: postHref,
         postUrl: postHref,
+        pendingApproval,
         isAiAssistant: identity.isAiAssistant
       };
     }

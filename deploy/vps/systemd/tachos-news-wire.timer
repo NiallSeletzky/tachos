@@ -1,0 +1,10 @@
+[Unit]
+Description=Run TACHOS Industry News & Telecoms Wire 3x daily
+
+[Timer]
+OnCalendar=*-*-* 07,13,19:30:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

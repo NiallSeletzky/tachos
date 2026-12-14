@@ -371,11 +371,13 @@ async function readBoundedText(response, maxBytes) {
  */
 export async function fetchReadableSnippet(
   url,
-  { fetchImpl = globalThis.fetch, timeoutMs = 4500, maxBytes = 131072 } = {}
+  { fetchImpl = globalThis.fetch, timeoutMs = 4500, maxBytes = 131072, maxChars = 1200 } = {}
 ) {
   if (typeof fetchImpl !== 'function' || !isSafePublicUrl(url)) {
     return null;
   }
+
+  const charCap = Math.max(200, Math.min(Number(maxChars) || 1200, 12000));
 
   try {
     let currentUrl = url;
@@ -437,8 +439,8 @@ export async function fetchReadableSnippet(
       return null;
     }
 
-    if (cleaned.length <= 1200) return cleaned;
-    return `${cleaned.slice(0, 1199).trimEnd()}…`;
+    if (cleaned.length <= charCap) return cleaned;
+    return `${cleaned.slice(0, charCap - 1).trimEnd()}…`;
   } catch {
     return null;
   }

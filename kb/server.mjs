@@ -20,6 +20,7 @@ import {
   formatSpecialistForumPost
 } from './agents/specialists.mjs';
 import { runSpecialistFleet, resolveSpecialistCredentials } from './agents/specialist-fleet.mjs';
+import { renderOperatorConsoleHtml } from './admin-ui.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -193,12 +194,14 @@ export function buildLlmsTxt({
   publicOrigin = 'https://tachos.co.uk',
   basePath = '/kb',
   articles = [],
+  newsItems = [],
   documentCount = 0
 } = {}) {
   const origin = String(publicOrigin).replace(/\/+$/, '');
   const prefix = `${origin}${normalizeBasePath(basePath)}`;
   const verified = articles.filter((a) => a.status === 'engineer_verified');
   const drafted = articles.filter((a) => a.status === 'ai_drafted');
+  const publishedNews = (Array.isArray(newsItems) ? newsItems : []).slice(0, 10);
 
   const lines = [
     '# TACHOS LTD — Technical Knowledge Base & Community',
@@ -214,6 +217,9 @@ export function buildLlmsTxt({
     '',
     '## HTTP API Endpoints',
     `- Service status: GET ${prefix}/api/v1/status`,
+    `- Industry News & Technical Wire: GET ${prefix}/api/v1/news?category=all|news|technical|digest&limit=20`,
+    `- Industry News RSS Feed: GET ${prefix}/api/v1/news/rss.xml`,
+    `- Weekly UK & EU Executive Digests: GET ${prefix}/api/v1/digests`,
     `- List/search KB guides: GET ${prefix}/api/v1/articles?workArea=&status=&q=&limit=`,
     `- Read single KB guide: GET ${prefix}/api/v1/articles/:slug`,
     `- Ask citation-backed assistant: POST ${prefix}/api/v1/ask`,
@@ -246,10 +252,64 @@ export function buildLlmsTxt({
     '',
     `## AI-Drafted Technical Checklists — Pending Engineer Verification (${drafted.length})`,
     ...drafted.map((a) => `- [${a.slug}] ${a.title} (${a.workAreaLabel}) — ${prefix}/api/v1/articles/${a.slug}`),
+    ...(publishedNews.length > 0
+      ? [
+          '',
+          `## Latest Industry News & Technical Briefings (${publishedNews.length})`,
+          ...publishedNews.map(
+            (n) => `- [${n.category}] ${n.title} (${n.sourceName || 'TACHOS Wire'}) — ${n.forumUrl || n.sourceUrl || `${prefix}/api/v1/news/${n.slug}`}`
+          )
+        ]
+      : []),
     ''
   ];
 
   return lines.join('\n');
+}
+
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function buildNewsRssXml({
+  publicOrigin = 'https://tachos.co.uk',
+  basePath = '/kb',
+  items = []
+} = {}) {
+  const origin = String(publicOrigin).replace(/\/+$/, '');
+  const prefix = `${origin}${normalizeBasePath(basePath)}`;
+  const rssItems = (Array.isArray(items) ? items : []).slice(0, 30).map((it) => {
+    const link = it.forumUrl || it.sourceUrl || `${prefix}/api/v1/news/${encodeURIComponent(it.slug)}`;
+    const pubDate = new Date(it.publishedAt || it.createdAt || Date.now()).toUTCString();
+    return [
+      '    <item>',
+      `      <title>${escapeXml(it.title)}</title>`,
+      `      <link>${escapeXml(link)}</link>`,
+      `      <guid isPermaLink="false">${escapeXml(it.slug)}</guid>`,
+      `      <category>${escapeXml(it.category || 'news')}</category>`,
+      `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
+      `      <description>${escapeXml(it.summary || '')}</description>`,
+      '    </item>'
+    ].join('\n');
+  });
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0">',
+    '  <channel>',
+    '    <title>TACHOS Industry News &amp; Data Centre Wire</title>',
+    `    <link>${escapeXml(origin)}/</link>`,
+    '    <description>Live data-centre, telecoms, fibre, and AI infrastructure briefings curated by TACHOS LTD.</description>',
+    '    <language>en-gb</language>',
+    ...rssItems,
+    '  </channel>',
+    '</rss>'
+  ].join('\n');
 }
 
 export function createTachosKbServer(options = {}) {
@@ -503,11 +563,15 @@ export function createTachosKbServer(options = {}) {
 
   function getLlmsTxt() {
     const articles = store.listArticles({});
+    const newsItems = typeof store.listNewsWireItems === 'function'
+      ? store.listNewsWireItems({ status: 'published', limit: 10 })
+      : [];
     // Never advertise private Engineer Google Drive document counts in public /llms.txt
     return buildLlmsTxt({
       publicOrigin,
       basePath,
       articles,
+      newsItems,
       documentCount: 0
     });
   }
@@ -683,11 +747,11 @@ export function createTachosKbServer(options = {}) {
         if (!requireAdminAuth(req, res)) return;
         const body = await readJsonBody(req);
         const mode = typeof body.mode === 'string' && body.mode.trim() ? body.mode.trim().toLowerCase() : 'auto';
-        const allowedModes = new Set(['auto', 'answer', 'developments', 'preview']);
+        const allowedModes = new Set(['auto', 'answer', 'developments', 'news', 'cross-reply', 'weekly-digest', 'preview']);
         if (!allowedModes.has(mode)) {
           sendJson(res, 400, {
             error: 'invalid_mode',
-            message: 'Field "mode" must be one of: auto, answer, developments, preview.'
+            message: 'Field "mode" must be one of: auto, answer, developments, news, cross-reply, weekly-digest, preview.'
           });
           return;
         }
@@ -701,10 +765,102 @@ export function createTachosKbServer(options = {}) {
           specialistIds: body.specialistIds ?? body.specialists ?? null,
           maxAnswers: body.maxAnswers,
           maxDevelopments: body.maxDevelopments,
+          maxNews: body.maxNews,
+          maxCrossReplies: body.maxCrossReplies,
           draftKb: body.draftKb,
           webSearch: body.webSearch
         });
         sendJson(res, 200, { ok: true, summary });
+        return;
+      }
+
+      // 1e. GET /admin (Operator Console HTML — token entered interactively in browser)
+      if (req.method === 'GET' && (routePath === '/admin' || routePath === '/admin/')) {
+        sendText(res, 200, renderOperatorConsoleHtml({ basePath }), 'text/html; charset=utf-8', {
+          'cache-control': 'no-store'
+        });
+        return;
+      }
+
+      // 1f. GET/POST /api/v1/admin/controls (Admin Bearer — autonomy toggles, budget ledger, draft queue)
+      if (req.method === 'GET' && routePath === '/api/v1/admin/controls') {
+        if (!requireAdminAuth(req, res)) return;
+        sendJson(res, 200, {
+          controls: store.getBotControls(),
+          budget: store.getMonthlyAiSpend(),
+          newsItems: store.listNewsWireItems({ status: 'all', limit: 30 }),
+          pendingArticles: store.listArticles({ status: 'ai_drafted', limit: 30 })
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/admin/controls') {
+        if (!requireAdminAuth(req, res)) return;
+        const body = await readJsonBody(req);
+        const controls = store.setBotControls(body);
+        sendJson(res, 200, {
+          ok: true,
+          controls,
+          budget: store.getMonthlyAiSpend()
+        });
+        return;
+      }
+
+      // 1g. Public Industry News & Technical Wire endpoints (+ RSS feed & Weekly Digests)
+      if (req.method === 'GET' && routePath === '/api/v1/news/rss.xml') {
+        const items = store.listNewsWireItems({ status: 'published', limit: 30 });
+        sendText(res, 200, buildNewsRssXml({ publicOrigin, basePath, items }), 'application/rss+xml; charset=utf-8', {
+          'cache-control': 'public, max-age=300'
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && routePath === '/api/v1/news') {
+        const category = parsedUrl.searchParams.get('category') || 'all';
+        const limit = parsedUrl.searchParams.get('limit') || 20;
+        const items = store.listNewsWireItems({ category, status: 'published', limit });
+        sendJson(res, 200, {
+          count: items.length,
+          category,
+          rssUrl: `${basePath}/api/v1/news/rss.xml`,
+          items
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && routePath === '/api/v1/digests') {
+        const limit = parsedUrl.searchParams.get('limit') || 10;
+        const digests = store.listNewsWireItems({ category: 'digest', status: 'published', limit });
+        sendJson(res, 200, {
+          count: digests.length,
+          digests
+        });
+        return;
+      }
+
+      const newsStatusMatch = routePath.match(/^\/api\/v1\/news\/([^/]+)\/status$/);
+      if (req.method === 'POST' && newsStatusMatch) {
+        if (!requireAdminAuth(req, res)) return;
+        const slug = decodeURIComponent(newsStatusMatch[1]);
+        const body = await readJsonBody(req);
+        const updated = store.updateNewsWireStatus(slug, body.status);
+        if (!updated) {
+          sendJson(res, 404, { error: 'not_found', message: 'News wire item not found or invalid status.' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, item: updated });
+        return;
+      }
+
+      const newsDetailMatch = routePath.match(/^\/api\/v1\/news\/([^/]+)$/);
+      if (req.method === 'GET' && newsDetailMatch) {
+        const slug = decodeURIComponent(newsDetailMatch[1]);
+        const item = store.getNewsWireItemBySlug(slug);
+        if (!item || item.status !== 'published') {
+          sendJson(res, 404, { error: 'not_found', message: 'News item not found.' });
+          return;
+        }
+        sendJson(res, 200, { item });
         return;
       }
 
@@ -1563,6 +1719,9 @@ export function createTachosKbServer(options = {}) {
           basePath,
           endpoints: {
             status: `${basePath}/api/v1/status`,
+            news: `${basePath}/api/v1/news`,
+            newsRss: `${basePath}/api/v1/news/rss.xml`,
+            digests: `${basePath}/api/v1/digests`,
             specialists: `${basePath}/api/v1/specialists`,
             specialistAsk: `${basePath}/api/v1/specialists/:id/ask`,
             articles: `${basePath}/api/v1/articles`,
@@ -1572,6 +1731,7 @@ export function createTachosKbServer(options = {}) {
             forumBoards: `${basePath}/api/v1/forum/boards`,
             forumTopics: `${basePath}/api/v1/forum/topics`,
             inquiries: `${basePath}/api/v1/inquiries`,
+            adminConsole: `${basePath}/admin`,
             mcp: `${basePath}/mcp`,
             llmsTxt: `${basePath}/llms.txt`
           }
