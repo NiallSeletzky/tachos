@@ -219,6 +219,7 @@
     if (typeof raw !== 'string') return null;
     const trimmed = raw.trim();
     if (!trimmed) return null;
+    if (/[\u0000-\u001f\u007f\\]/.test(trimmed)) return null;
     if (trimmed.startsWith('//')) return null;
     if (trimmed.startsWith('/') || /^[a-z0-9][a-z0-9._/-]*\.html(#[\w-]+)?$/i.test(trimmed)) {
       return trimmed;
@@ -232,6 +233,304 @@
       return null;
     }
     return null;
+  }
+
+  const HTML_ENTITY_MAP = {
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
+    '&#39;': "'",
+    '&#x27;': "'",
+    '&apos;': "'",
+    '&nbsp;': ' ',
+    '&ndash;': '–',
+    '&mdash;': '—',
+    '&lsquo;': '‘',
+    '&rsquo;': '’',
+    '&ldquo;': '“',
+    '&rdquo;': '”',
+    '&hellip;': '…',
+    '&pound;': '£',
+    '&euro;': '€',
+    '&middot;': '·',
+    '&bull;': '•',
+    '&times;': '×',
+    '&deg;': '°',
+    '&micro;': 'µ'
+  };
+
+  function decodeHtmlEntitiesOnce(str) {
+    return String(str || '').replace(/&[a-z0-9#x]+;/gi, (m) => {
+      const lower = m.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(HTML_ENTITY_MAP, lower)) {
+        return HTML_ENTITY_MAP[lower];
+      }
+      const dec = lower.match(/^&#(\d+);$/);
+      if (dec) {
+        const cp = Number(dec[1]);
+        if (Number.isInteger(cp) && cp >= 0x20 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)) {
+          return String.fromCodePoint(cp);
+        }
+        return '';
+      }
+      const hex = lower.match(/^&#x([0-9a-f]+);$/);
+      if (hex) {
+        const cp = parseInt(hex[1], 16);
+        if (Number.isInteger(cp) && cp >= 0x20 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)) {
+          return String.fromCodePoint(cp);
+        }
+        return '';
+      }
+      return m;
+    });
+  }
+
+  function decodeHtmlEntities(str) {
+    if (!str || typeof str !== 'string') return '';
+    const p1 = decodeHtmlEntitiesOnce(str);
+    return p1 === str || !p1.includes('&') ? p1 : decodeHtmlEntitiesOnce(p1);
+  }
+
+  const KNOWN_HTML_TAG_LIST =
+    'p|br|div|span|b|strong|i|em|u|s|a|ul|ol|li|h[1-6]|blockquote|pre|code|table|thead|tbody|tr|td|th|img|hr|figure|figcaption|section|article|header|footer|nav|font|center|small|sup|sub|script|style|iframe|object|embed|svg|form|input|button';
+  const KNOWN_HTML_TAG_STRIP_RE = new RegExp(`</?(?:${KNOWN_HTML_TAG_LIST})(?:\\s[^>]*)?/?>`, 'gi');
+  const TRAILING_HTML_TAG_RE = new RegExp(`</?(?:${KNOWN_HTML_TAG_LIST})(?:\\s[^>]*)?$`, 'i');
+
+  function normalizeRichInput(raw, opts) {
+    const options = opts || {};
+    let text = Array.isArray(raw) ? raw.join('\n\n') : String(raw || '');
+    text = text.replace(/\r\n?/g, '\n');
+
+    // Convert basic inline & block HTML safely to canonical Markdown before stripping unknown tags
+    text = text
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>|<p\b[^>]*>/gi, '\n\n')
+      .replace(/<li\b[^>]*>/gi, '\n- ')
+      .replace(/<\/(?:li|ul|ol|div|tr)>/gi, '\n')
+      .replace(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi, '\n\n## $1\n\n')
+      .replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, '**$1**')
+      .replace(/<(?:i|em)\b[^>]*>([\s\S]*?)<\/(?:i|em)>/gi, '*$1*')
+      .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
+      .replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
+      .replace(KNOWN_HTML_TAG_STRIP_RE, ' ');
+
+    // Decode entities (max 2 passes) then strip only explicit known HTML tag names (preserves <rack-id> / inequalities)
+    text = decodeHtmlEntities(text)
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>|<p\b[^>]*>/gi, '\n\n')
+      .replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, '**$1**')
+      .replace(/<(?:i|em)\b[^>]*>([\s\S]*?)<\/(?:i|em)>/gi, '*$1*')
+      .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
+      .replace(KNOWN_HTML_TAG_STRIP_RE, ' ')
+      .replace(TRAILING_HTML_TAG_RE, '');
+
+    // Convert phpBB BBCode cleanly
+    text = text
+      .replace(/\[quote(?:="([^"]*)")?\]([\s\S]*?)\[\/quote\]/gi, (_, author, inner) => {
+        const clean = String(inner || '').trim();
+        if (!clean) return '';
+        return `\n\n> ${author ? `**${author}:** ` : ''}${clean.replace(/\n+/g, ' ')}\n\n`;
+      })
+      .replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '**$1**')
+      .replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '*$1*')
+      .replace(/\[code\]([\s\S]*?)\[\/code\]/gi, '`$1`')
+      .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, '[$2]($1)')
+      .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, '[$1]($1)')
+      .replace(/\[\*\]/g, '\n- ')
+      .replace(/\[\/?(?:b|i|u|s|code|quote|list|color|size|url)(?:=[^\]]*)?\]/gi, '')
+      .replace(/\[(?:url|quote|b|i|code)(?:=[^\]]*)?$/i, '');
+
+    // Strip bot headers & ensure headings always have clean paragraph breaks
+    text = text
+      .replace(/^\[(?:[A-Za-z0-9_]+(?:_AI|_Bot)|TACHOS\s+AI\s+Technical\s+Assistant)[^\]]*\]\s*/gim, '')
+      .replace(/([^\n])\n(#{1,4}\s+)/g, '$1\n\n$2')
+      .replace(/(#{1,4}[^\n]+)\n([^\n])/g, '$1\n\n$2');
+
+    if (options.omitWorkingBasis) {
+      text = text.replace(/\n{0,2}#{1,4}\s*Working Basis[\s\S]*$/i, '').trim();
+    }
+
+    return text.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function toPlainExcerpt(raw, maxLen) {
+    const preCleaned = String(raw || '').replace(/^AI-drafted engineering summary\s*\([^)]*\):\s*/i, '');
+    let text = normalizeRichInput(preCleaned, { omitWorkingBasis: false });
+    text = text
+      .replace(/^\[(?:Fibre Expert|NVIDIA Networking|Cisco Generalist|Rack & Cooling|Project Delivery|Docs & Handover|Industry News|News)\]\s*/i, '')
+      .replace(/^#{1,4}\s+/gm, '')
+      .replace(/^>\s*/gm, '')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!maxLen || text.length <= maxLen) return text;
+    const cut = text.slice(0, maxLen - 1);
+    const sp = cut.lastIndexOf(' ');
+    return `${(sp > maxLen * 0.65 ? cut.slice(0, sp) : cut).replace(/[,:;.\-\s]+$/, '')}…`;
+  }
+
+  function formatShortStandard(raw) {
+    const clean = toPlainExcerpt(raw || '', 80);
+    if (!clean) return '';
+    const trimmed = clean
+      .replace(/\s*[—–-]\s+.*$/, '')
+      .replace(/,\s*1st\s+ed\.\s*\((\d{4})\).*$/i, ' ($1)')
+      .replace(/\s*\([^)]{18,}\).*$/, '')
+      .trim();
+    return trimmed.length <= 26 ? trimmed : `${trimmed.slice(0, 25).trimEnd()}…`;
+  }
+
+  function appendInlineDom(parent, text, depth) {
+    const level = depth || 0;
+    const str = String(text || '');
+    const tokenRe = /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|\*([^*\n]+)\*|(https?:\/\/[^\s<>)\]]+)/g;
+    let lastIdx = 0;
+    let match;
+    while ((match = tokenRe.exec(str)) !== null) {
+      if (match.index > lastIdx) {
+        parent.appendChild(document.createTextNode(str.slice(lastIdx, match.index)));
+      }
+      if (match[1] !== undefined) {
+        parent.appendChild(el('code', { className: 'tk-rich-code', textContent: match[1] }));
+      } else if (match[2] !== undefined && match[3] !== undefined) {
+        const href = safeUrl(match[3]);
+        if (href) {
+          const isExt = /^https?:\/\//i.test(href);
+          parent.appendChild(
+            el('a', {
+              className: 'tk-rich-link',
+              href,
+              target: isExt ? '_blank' : null,
+              rel: isExt ? 'noopener noreferrer' : null,
+              textContent: match[2]
+            })
+          );
+        } else {
+          parent.appendChild(document.createTextNode(match[2]));
+        }
+      } else if (match[4] !== undefined) {
+        const strong = el('strong');
+        if (level < 2) {
+          appendInlineDom(strong, match[4], level + 1);
+        } else {
+          strong.textContent = match[4];
+        }
+        parent.appendChild(strong);
+      } else if (match[5] !== undefined) {
+        parent.appendChild(el('em', { textContent: match[5] }));
+      } else if (match[6] !== undefined) {
+        const rawUrl = match[6].replace(/[.,;!?]+$/, '');
+        const trailing = match[6].slice(rawUrl.length);
+        const href = safeUrl(rawUrl);
+        if (href) {
+          let label = rawUrl;
+          try {
+            const u = new URL(href);
+            label = rawUrl.length > 48 ? `${u.hostname.replace(/^www\./, '')}${u.pathname.slice(0, 24)}…` : rawUrl;
+          } catch (_) {
+            label = rawUrl;
+          }
+          parent.appendChild(
+            el('a', {
+              className: 'tk-rich-link',
+              href,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              textContent: label
+            })
+          );
+        } else {
+          parent.appendChild(document.createTextNode(rawUrl));
+        }
+        if (trailing) parent.appendChild(document.createTextNode(trailing));
+      }
+      lastIdx = tokenRe.lastIndex;
+    }
+    if (lastIdx < str.length) {
+      parent.appendChild(document.createTextNode(str.slice(lastIdx)));
+    }
+  }
+
+  function renderRichText(container, raw, opts) {
+    const normalized = normalizeRichInput(raw, opts);
+    if (!normalized) {
+      container.appendChild(el('p', { className: 'tk-rich-p', textContent: 'No detailed notes available.' }));
+      return;
+    }
+
+    const lines = normalized.split('\n');
+    let i = 0;
+    while (i < lines.length) {
+      const trimmed = lines[i].trim();
+      if (!trimmed) {
+        i += 1;
+        continue;
+      }
+      const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+      if (headingMatch) {
+        const h = el('h5', { className: 'tk-rich-h' });
+        appendInlineDom(h, headingMatch[1].trim(), 0);
+        container.appendChild(h);
+        i += 1;
+        continue;
+      }
+      if (trimmed.startsWith('> ')) {
+        const q = el('blockquote', { className: 'tk-rich-quote' });
+        const qLines = [];
+        while (i < lines.length && lines[i].trim().startsWith('> ')) {
+          qLines.push(lines[i].trim().slice(2));
+          i += 1;
+        }
+        appendInlineDom(q, qLines.join(' '), 0);
+        container.appendChild(q);
+        continue;
+      }
+      if (/^[-*•]\s+/.test(trimmed)) {
+        const ul = el('ul', { className: 'tk-rich-list' });
+        while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+          const li = el('li');
+          appendInlineDom(li, lines[i].trim().replace(/^[-*•]\s+/, ''), 0);
+          ul.appendChild(li);
+          i += 1;
+        }
+        container.appendChild(ul);
+        continue;
+      }
+      if (/^\d+\.\s+/.test(trimmed)) {
+        const ol = el('ol', { className: 'tk-rich-list' });
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+          const li = el('li');
+          appendInlineDom(li, lines[i].trim().replace(/^\d+\.\s+/, ''), 0);
+          ol.appendChild(li);
+          i += 1;
+        }
+        container.appendChild(ol);
+        continue;
+      }
+      const paraLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !/^#{1,4}\s+/.test(lines[i].trim()) &&
+        !lines[i].trim().startsWith('> ') &&
+        !/^[-*•]\s+/.test(lines[i].trim()) &&
+        !/^\d+\.\s+/.test(lines[i].trim())
+      ) {
+        paraLines.push(lines[i].trim());
+        i += 1;
+      }
+      const p = el('p', { className: 'tk-rich-p' });
+      appendInlineDom(p, paraLines.join(' '), 0);
+      container.appendChild(p);
+    }
   }
 
   function formatDateUK(value) {
@@ -266,19 +565,8 @@
     }
   }
 
-  function appendParagraphs(container, text) {
-    const raw = Array.isArray(text) ? text.join('\n\n') : String(text || '');
-    const blocks = raw
-      .split(/\n{2,}/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!blocks.length) {
-      container.appendChild(el('p', { textContent: 'No detailed notes available.' }));
-      return;
-    }
-    for (const block of blocks) {
-      container.appendChild(el('p', { textContent: block }));
-    }
+  function appendParagraphs(container, text, opts) {
+    renderRichText(container, text, opts);
   }
 
   async function fetchJson(url, options = {}, timeoutMs = 8000) {
@@ -361,6 +649,7 @@
       status: '',
       q: ''
     },
+    articlePage: 1,
     forumOnline: false,
     forumUrl: '/forum/',
     boards: [],
@@ -416,9 +705,10 @@
   }
 
   /* =========================================================================
-     1. Knowledge Base — Articles & Reader Drawer
+     1. Knowledge Base — Consolidated Engineering Register & Reader Drawer
      ========================================================================= */
   const kbGrid = document.getElementById('kb-articles-grid');
+  const kbPagination = document.getElementById('kb-pagination');
   const kbCountStatus = document.getElementById('kb-count-status');
   const kbSourceMode = document.getElementById('kb-source-mode');
   const kbSearchInput = document.getElementById('kb-search-input');
@@ -431,6 +721,35 @@
   const readerSubtitle = document.getElementById('kb-reader-subtitle');
   const readerBody = document.getElementById('kb-reader-body');
   const readerFooter = document.getElementById('kb-reader-footer');
+
+  const WORK_AREA_CODE_MAP = {
+    'project-delivery': { code: 'WA-01', order: 1 },
+    'rack-stack': { code: 'WA-02', order: 2 },
+    cabling: { code: 'WA-03', order: 3 },
+    network: { code: 'WA-04', order: 4 },
+    documentation: { code: 'WA-05', order: 5 }
+  };
+
+  function workAreaMetaFor(article) {
+    const key = normalizeWorkArea(article.workArea || '');
+    return WORK_AREA_CODE_MAP[key] || { code: 'WA-00', order: 9 };
+  }
+
+  function sortArticlesForRegister(list) {
+    return list.slice().sort((a, b) => {
+      const aVer = a.status === 'engineer_verified' ? 0 : 1;
+      const bVer = b.status === 'engineer_verified' ? 0 : 1;
+      if (aVer !== bVer) return aVer - bVer;
+      const aOrd = workAreaMetaFor(a).order;
+      const bOrd = workAreaMetaFor(b).order;
+      if (aVer === 0 && aOrd !== bOrd) return aOrd - bOrd;
+      return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    });
+  }
+
+  function getRegisterPageSize() {
+    return typeof window !== 'undefined' && window.innerWidth <= 680 ? 6 : 8;
+  }
 
   function filterArticlesLocally(list) {
     const { workArea, status, q } = state.articleFilter;
@@ -460,24 +779,35 @@
     });
   }
 
-  function renderArticles(list) {
+  function renderArticles(rawList) {
     if (!kbGrid) return;
     kbGrid.replaceChildren();
+    const sorted = sortArticlesForRegister(Array.isArray(rawList) ? rawList : []);
+    const total = sorted.length;
+    const verifiedCount = sorted.filter((a) => a.status === 'engineer_verified').length;
+    const draftCount = total - verifiedCount;
 
     if (kbCountStatus) {
-      const count = list.length;
-      kbCountStatus.textContent =
-        count === 1 ? 'Showing 1 technical guide' : `Showing ${count} technical guides`;
+      if (!total) {
+        kbCountStatus.textContent = '0 GUIDES MATCH';
+      } else if (verifiedCount > 0 && draftCount > 0) {
+        kbCountStatus.textContent = `${total} GUIDES · ${verifiedCount} VERIFIED · ${draftCount} AI`;
+      } else if (verifiedCount === total) {
+        kbCountStatus.textContent = `${total} ENGINEER-VERIFIED ${total === 1 ? 'GUIDE' : 'GUIDES'}`;
+      } else {
+        kbCountStatus.textContent = `${total} AI-DRAFTED ${total === 1 ? 'NOTE' : 'NOTES'}`;
+      }
     }
 
-    if (!list.length) {
+    if (!total) {
+      if (kbPagination) kbPagination.hidden = true;
       const msg =
         state.articleFilter.status === 'ai_drafted' && !state.kbOnline
           ? 'No AI-drafted articles are queued in static fallback mode. Live community drafts appear automatically once the /kb/ service is active.'
           : 'No technical guides match the current filters. Try clearing your filter or asking the Technical Assistant above.';
       kbGrid.appendChild(
         el(
-          'div',
+          'li',
           { className: 'kb-empty' },
           el('p', { textContent: msg }),
           el('button', {
@@ -486,6 +816,7 @@
             textContent: 'Reset filters',
             onClick: () => {
               state.articleFilter = { workArea: '', status: '', q: '' };
+              state.articlePage = 1;
               if (kbSearchInput) kbSearchInput.value = '';
               syncFilterButtons();
               loadArticles();
@@ -496,42 +827,115 @@
       return;
     }
 
-    for (const article of list) {
-      const stdNodes = (Array.isArray(article.standards) ? article.standards.slice(0, 4) : []).map((std) =>
-        el('span', { className: 'kb-std-pill', textContent: std })
-      );
+    const pageSize = getRegisterPageSize();
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (state.articlePage > totalPages) state.articlePage = totalPages;
+    if (state.articlePage < 1) state.articlePage = 1;
+    const startIdx = (state.articlePage - 1) * pageSize;
+    const pageItems = sorted.slice(startIdx, startIdx + pageSize);
 
-      const card = el(
-        'button',
-        {
-          type: 'button',
-          className: 'kb-card',
-          'aria-label': `Read guide: ${article.title}`,
-          onClick: (evt) => openArticleReader(article, evt.currentTarget)
-        },
+    for (const article of pageItems) {
+      const waMeta = workAreaMetaFor(article);
+      const isAi = article.status === 'ai_drafted';
+      const cleanTitle = toPlainExcerpt(article.title || 'Technical Guide', 140) || 'Technical Guide';
+      const cleanSummary = toPlainExcerpt(article.summary || '', 140);
+      const primaryStd =
+        Array.isArray(article.standards) && article.standards.length > 0
+          ? formatShortStandard(article.standards[0])
+          : '';
+      const extraStdCount =
+        Array.isArray(article.standards) && article.standards.length > 1
+          ? article.standards.length - 1
+          : 0;
+
+      const compactBadge = isAi
+        ? el('span', {
+            className: 'tk-badge tk-badge--ai',
+            title: 'AI-Drafted (Pending Engineer Verification)',
+            textContent: '✦ AI Draft'
+          })
+        : el('span', {
+            className: 'tk-badge tk-badge--verified',
+            title: 'Engineer Verified TACHOS Guide',
+            textContent: '✓ Verified'
+          });
+
+      const row = el(
+        'li',
+        { className: `kb-row${isAi ? ' kb-row--ai' : ''}` },
+        el('span', { className: 'kb-row__code', title: workAreaLabelFor(article), textContent: waMeta.code }),
         el(
           'div',
-          { className: 'kb-card__top' },
-          el('span', { className: 'tk-badge tk-badge--work', textContent: workAreaLabelFor(article) }),
-          createStatusBadge(article.status)
+          { className: 'kb-row__main' },
+          el(
+            'h3',
+            { className: 'kb-row__heading' },
+            el('button', {
+              type: 'button',
+              className: 'kb-row__trigger',
+              textContent: cleanTitle,
+              onClick: (evt) => openArticleReader(article, evt.currentTarget)
+            })
+          ),
+          cleanSummary ? el('p', { className: 'kb-row__summary', textContent: cleanSummary }) : null
         ),
-        el('h3', { className: 'kb-card__title', textContent: article.title }),
-        el('p', { className: 'kb-card__summary', textContent: article.summary || '' }),
-        stdNodes.length ? el('div', { className: 'kb-card__standards' }, stdNodes) : null,
         el(
           'div',
-          { className: 'kb-card__foot' },
-          el('span', { textContent: 'Read guide →' }),
-          article.updatedAt
-            ? el('span', {
-                className: 'tk-post__time',
-                textContent: `Updated ${formatDateUK(article.updatedAt)}`
-              })
-            : null
-        )
+          { className: 'kb-row__std' },
+          primaryStd ? el('span', { className: 'kb-std-chip', title: article.standards[0], textContent: primaryStd }) : null,
+          extraStdCount > 0 ? el('span', { className: 'tk-post__time', textContent: `+${extraStdCount}` }) : null
+        ),
+        el('div', { className: 'kb-row__badge' }, compactBadge),
+        el('span', {
+          className: 'kb-row__date',
+          textContent: article.updatedAt ? formatDateUK(article.updatedAt) : ''
+        }),
+        el('span', { className: 'kb-row__chev', 'aria-hidden': 'true', textContent: '→' })
       );
 
-      kbGrid.appendChild(card);
+      kbGrid.appendChild(row);
+    }
+
+    if (kbPagination) {
+      if (totalPages <= 1) {
+        kbPagination.hidden = true;
+        kbPagination.replaceChildren();
+      } else {
+        kbPagination.hidden = false;
+        const endNum = Math.min(startIdx + pageItems.length, total);
+        kbPagination.replaceChildren(
+          el('span', { textContent: `Showing ${startIdx + 1}–${endNum} of ${total} guides` }),
+          el(
+            'div',
+            { className: 'kb-index__pager-btns' },
+            el('button', {
+              type: 'button',
+              className: 'tk-btn tk-btn--ghost tk-btn--sm',
+              disabled: state.articlePage <= 1,
+              textContent: '← Prev',
+              onClick: () => {
+                if (state.articlePage > 1) {
+                  state.articlePage -= 1;
+                  renderArticles(sorted);
+                }
+              }
+            }),
+            el('span', { textContent: `Page ${state.articlePage} of ${totalPages}` }),
+            el('button', {
+              type: 'button',
+              className: 'tk-btn tk-btn--ghost tk-btn--sm',
+              disabled: state.articlePage >= totalPages,
+              textContent: 'Next →',
+              onClick: () => {
+                if (state.articlePage < totalPages) {
+                  state.articlePage += 1;
+                  renderArticles(sorted);
+                }
+              }
+            })
+          )
+        );
+      }
     }
   }
 
@@ -570,13 +974,15 @@
       );
     }
 
-    readerTitle.textContent = article.title || 'Technical Guide';
-    readerSubtitle.textContent = article.summary || '';
+    readerTitle.textContent = toPlainExcerpt(article.title || 'Technical Guide', 180) || 'Technical Guide';
+    readerSubtitle.textContent = toPlainExcerpt(article.summary || '', 280);
 
     readerBody.replaceChildren();
 
     if (Array.isArray(article.standards) && article.standards.length) {
-      const pills = article.standards.map((std) => el('span', { className: 'kb-std-pill', textContent: std }));
+      const pills = article.standards.map((std) =>
+        el('span', { className: 'kb-std-pill', textContent: toPlainExcerpt(std, 200) })
+      );
       readerBody.appendChild(
         el(
           'div',
@@ -589,7 +995,7 @@
 
     if (article.body) {
       const bodyWrap = el('div', { className: 'tk-reader-body' });
-      appendParagraphs(bodyWrap, article.body);
+      appendParagraphs(bodyWrap, article.body, { omitWorkingBasis: true });
       readerBody.appendChild(
         el(
           'div',
@@ -929,6 +1335,7 @@
   for (const btn of kbWorkFilterBtns) {
     btn.addEventListener('click', () => {
       state.articleFilter.workArea = btn.dataset.workFilter || '';
+      state.articlePage = 1;
       syncFilterButtons();
       if (state.kbOnline) {
         loadArticles();
@@ -941,6 +1348,7 @@
   for (const btn of kbStatusFilterBtns) {
     btn.addEventListener('click', () => {
       state.articleFilter.status = btn.dataset.statusFilter || '';
+      state.articlePage = 1;
       syncFilterButtons();
       if (state.kbOnline) {
         loadArticles();
@@ -954,6 +1362,7 @@
   if (kbSearchInput) {
     kbSearchInput.addEventListener('input', () => {
       state.articleFilter.q = kbSearchInput.value || '';
+      state.articlePage = 1;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         if (state.kbOnline) {
@@ -2286,24 +2695,26 @@
           : item.category === 'technical'
             ? 'Technical Briefing'
             : 'Industry News';
-      const metaParts = [item.sourceName || 'TACHOS Wire', formatNewsDate(item.publishedAt)].filter(Boolean).join(' · ');
+      const metaParts = [toPlainExcerpt(item.sourceName || 'TACHOS Wire', 60), formatNewsDate(item.publishedAt)].filter(Boolean).join(' · ');
       const actions = [];
-      if (item.forumUrl && /^https?:\/\//i.test(item.forumUrl)) {
+      const validForumUrl = safeUrl(item.forumUrl);
+      if (validForumUrl && !/[?&]t=live_/i.test(validForumUrl)) {
         actions.push(
           el('a', {
             className: 'tk-btn tk-btn--teal tk-btn--sm',
-            href: item.forumUrl,
+            href: validForumUrl,
             target: '_blank',
             rel: 'noopener noreferrer',
             textContent: 'Discuss in Forum ↗'
           })
         );
       }
-      if (item.sourceUrl && /^https?:\/\//i.test(item.sourceUrl) && item.sourceUrl !== item.forumUrl) {
+      const validSourceUrl = safeUrl(item.sourceUrl);
+      if (validSourceUrl && validSourceUrl !== validForumUrl) {
         actions.push(
           el('a', {
             className: 'tk-btn tk-btn--ghost tk-btn--sm',
-            href: item.sourceUrl,
+            href: validSourceUrl,
             target: '_blank',
             rel: 'noopener noreferrer',
             textContent: 'Source ↗'
@@ -2316,11 +2727,11 @@
         el(
           'div',
           { className: 'kb-card__top' },
-          el('span', { className: `kb-badge ${item.category === 'technical' ? 'kb-badge--ai' : 'kb-badge--verified'}`, textContent: catLabel }),
+          el('span', { className: `tk-badge ${item.category === 'technical' ? 'tk-badge--ai' : 'tk-badge--verified'}`, textContent: catLabel }),
           el('span', { className: 'tk-news-card__meta', textContent: metaParts })
         ),
-        el('h3', { className: 'kb-card__title', textContent: item.title || 'Industry Update' }),
-        el('p', { className: 'kb-card__summary', textContent: item.summary || '' }),
+        el('h3', { className: 'kb-card__title', textContent: toPlainExcerpt(item.title || 'Industry Update', 150) }),
+        el('p', { className: 'kb-card__summary', textContent: toPlainExcerpt(item.summary || '', 220) }),
         actions.length > 0 ? el('div', { className: 'tk-news-card__actions' }, ...actions) : null
       );
     });

@@ -191,7 +191,7 @@ export async function runSpecialistFleet(options = {}) {
       4
     )
   );
-  const draftKb = options.draftKb !== false && env.TACHOS_FLEET_DRAFT_KB !== '0';
+  const draftKb = options.draftKb === true || env.TACHOS_FLEET_DRAFT_KB === '1';
 
   const ownsStore = !options.store;
   const store = options.store ?? createStore({ dbPath: options.dbPath ?? env.TACHOS_DB_PATH });
@@ -439,22 +439,21 @@ export async function runSpecialistFleet(options = {}) {
           summary.warnings.push(...feedRes.warnings.map((w) => `[${specialist.id}] ${w}`));
         }
 
-        const freshItem = (feedRes?.items || []).find((item) => {
-          if (!item?.url) return false;
-          if (isSponsoredOrNoise(item).skip) return false;
-          if (store.hasPublishedNewsUrl(item.url)) return false;
-          return true;
-        });
+        let freshItem = null;
+        const candidates = (feedRes?.items || []).slice(0, 6);
+        for (const item of candidates) {
+          if (!item?.url) continue;
+          if (isSponsoredOrNoise(item).skip) continue;
+          if (store.hasPublishedNewsUrl(item.url)) continue;
+          if (typeof options.developmentFetcher !== 'function') {
+            const triage = await classifyEditorialItem(item, { specialists: SPECIALIST_ROSTER, env, fetchImpl });
+            if (triage.category === 'skip' || triage.category === 'news') continue;
+          }
+          freshItem = item;
+          break;
+        }
         if (!freshItem) {
           continue;
-        }
-
-        // If a dedicated News board is configured, deflect pure corporate/M&A news away from technical boards
-        const newsBoardId = resolveNewsBoardId(forumBridge, env);
-        if (newsBoardId && typeof options.developmentFetcher !== 'function') {
-          const triage = await classifyEditorialItem(freshItem, { specialists: SPECIALIST_ROSTER, env, fetchImpl });
-          if (triage.category === 'skip') continue;
-          if (triage.category === 'news') continue; // Let the News Wire pipeline post corporate/telco deals in f=11
         }
 
         const articleBody =
@@ -569,7 +568,7 @@ export async function runSpecialistFleet(options = {}) {
             model: briefRes.model
           });
 
-          // Optional companion AI-Drafted KB article (never downgrades engineer_verified guides)
+          // Optional companion AI-Drafted KB article (opt-in; never downgrades engineer_verified guides)
           if (draftKb) {
             const slug = slugify(`${specialist.id}-${freshItem.title}`, `brief-${specialist.id}`);
             if (!store.getArticleBySlug(slug)) {
@@ -580,13 +579,15 @@ export async function runSpecialistFleet(options = {}) {
                 workArea: specialist.workArea,
                 workAreaLabel: getWorkAreaLabel(specialist.workArea),
                 sourceUrl: freshItem.url,
-                sourceForumTopicId: created?.topicId || null,
+                sourceForumTopicId: /^\d+$/.test(String(created?.topicId || '')) ? String(created.topicId) : null,
                 sourceExcerpt: `${freshItem.source}: ${articleBody || freshItem.summary || freshItem.title}\n\n${briefRes.answer}`,
                 env,
                 fetchImpl
               });
-              const saved = store.upsertArticle(draft, { allowDowngradeVerified: false });
-              summary.kbArticlesDrafted.push(saved.slug);
+              if (draft) {
+                const saved = store.upsertArticle(draft, { allowDowngradeVerified: false });
+                summary.kbArticlesDrafted.push(saved.slug);
+              }
             }
           }
         } catch (err) {

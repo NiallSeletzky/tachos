@@ -40,7 +40,8 @@ const WORK_AREA_KEYWORDS = Object.freeze([
     workArea: 'network',
     keywords: [
       'bgp', 'ethernet', '802.3', '400g', '800g', '1.6t', 'switch', 'router', 'spine', 'leaf',
-      'evpn', 'vxlan', 'routing', 'peering', 'ixp', 'ipv6', 'dns', 'network', 'rollback', 'outage'
+      'evpn', 'vxlan', 'routing', 'peering', 'ixp', 'ipv6', 'dns', 'network', 'rollback', 'outage',
+      'cisco', 'juniper', 'arista', 'nexus', 'catalyst', 'nx-os', 'ios-xe', 'infiniband', 'roce'
     ]
   },
   {

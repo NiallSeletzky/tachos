@@ -6,24 +6,10 @@
 // - Read-only multi-board ingestion + strict authorised board write guardrails
 // - Support for dedicated specialist bot accounts or shared bot relay with attribution
 
-const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2 MiB streaming cap
+import { decodeHtmlEntities, stripHtmlSafe as stripHtml, sanitizePlainText } from './sanitize.mjs';
+export { decodeHtmlEntities, stripHtml };
 
-const HTML_ENTITIES = Object.freeze({
-  '&amp;': '&',
-  '&lt;': '<',
-  '&gt;': '>',
-  '&quot;': '"',
-  '&#39;': "'",
-  '&#x27;': "'",
-  '&apos;': "'",
-  '&nbsp;': ' ',
-  '&ndash;': '–',
-  '&mdash;': '—',
-  '&rsquo;': '’',
-  '&lsquo;': '‘',
-  '&ldquo;': '“',
-  '&rdquo;': '”'
-});
+const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2 MiB streaming cap
 
 const KNOWN_SPECIALIST_PATTERNS = Object.freeze([
   { id: 'fibre-expert', username: 'FibreOptics_AI', phpbbBot: 'Cable_Bot', re: /\b(?:fibreoptics_ai|cable_bot|fibre\s*optics?\s*(?:specialist|expert|ai))\b/i },
@@ -36,38 +22,6 @@ const KNOWN_SPECIALIST_PATTERNS = Object.freeze([
 ]);
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export function decodeHtmlEntities(input) {
-  if (!input || typeof input !== 'string') return '';
-  return input
-    .replace(/&(?:amp|lt|gt|quot|apos|nbsp|ndash|mdash|rsquo|lsquo|ldquo|rdquo|#39|#x27);/gi, (m) => {
-      return HTML_ENTITIES[m.toLowerCase()] ?? m;
-    })
-    .replace(/&#(\d+);/g, (_, num) => {
-      const code = Number(num);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-    })
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
-      const code = parseInt(hex, 16);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
-    });
-}
-
-export function stripHtml(html) {
-  if (!html || typeof html !== 'string') return '';
-  const withoutScripts = html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div|li|blockquote|h[1-6]|tr)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ');
-  return decodeHtmlEntities(withoutScripts)
-    .replace(/\r/g, '')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-}
 
 export function isChallengePage(html) {
   const sample = String(html || '').slice(0, 6000);
@@ -1315,8 +1269,20 @@ export function createForumBridge({
       });
 
       if (store) {
-        if (created.topic) store.upsertForumTopics([created.topic]);
-        if (created.post) store.upsertForumPosts([created.post]);
+        const hasNumericTopicId = /^\d+$/.test(String(created.topic?.id || ''));
+        const hasNumericPostId = /^\d+$/.test(String(created.post?.id || ''));
+        if (hasNumericTopicId && created.topic) {
+          store.upsertForumTopics([{
+            ...created.topic,
+            excerpt: sanitizePlainText(created.topic.excerpt || '', 240)
+          }]);
+        }
+        if (hasNumericTopicId && hasNumericPostId && created.post) {
+          store.upsertForumPosts([{
+            ...created.post,
+            body: sanitizePlainText(created.post.body || '', 4000)
+          }]);
+        }
       }
       clearTopicCaches(created.topic?.id);
 
@@ -1407,8 +1373,11 @@ export function createForumBridge({
       });
 
       const enrichedPost = enrichPost(post);
-      if (store && enrichedPost) {
-        store.upsertForumPosts([enrichedPost]);
+      if (store && enrichedPost && /^\d+$/.test(String(normalizedTopicId)) && /^\d+$/.test(String(enrichedPost.id || ''))) {
+        store.upsertForumPosts([{
+          ...enrichedPost,
+          body: sanitizePlainText(enrichedPost.body || '', 4000)
+        }]);
       }
       clearTopicCaches(normalizedTopicId);
 

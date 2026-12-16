@@ -111,18 +111,41 @@ export async function runCurator(options = {}) {
       }
     }
 
-    // 3. Pick 1 fresh candidate (preferring newly synced forum threads, then fresh industry items)
+    // 3. Pick 1 fresh high-signal candidate (skip AI mirrors, live_* stubs, low-value stubs & sponsored fluff)
+    const { detectPostIdentity } = await import('../phpbb-bridge.mjs');
+    const { isSponsoredOrNoise } = await import('./newsroom.mjs');
+    const { sanitizePlainText, isLowValueForumStub, hasDegradedBoilerplate } = await import('../sanitize.mjs');
+
+    const SPECIALIST_TITLE_RE = /^\[(?:Fibre Expert|NVIDIA Networking|Cisco Generalist|Rack & Cooling|Project Delivery|Docs & Handover|Industry News|News)\]/i;
     const candidates = [];
     const recentForumTopics = store.listForumTopics({ limit: 15 });
     for (const topic of recentForumTopics) {
+      if (String(topic.id || '').startsWith('live_')) continue;
+      if (SPECIALIST_TITLE_RE.test(String(topic.title || ''))) continue;
+
       const posts = store.listForumPosts(topic.id);
-      const firstBody = posts[0]?.body || topic.excerpt || topic.title;
-      const { workArea } = classifyWorkArea(`${topic.title} ${firstBody}`);
+      const firstPost = posts[0];
+      const firstBody = firstPost?.body || topic.excerpt || '';
+      const starterIdentity = detectPostIdentity(firstPost?.author || topic.author || '', firstBody);
+      if (firstPost?.isAiAssistant || starterIdentity.isAiAssistant) continue;
+      if (isLowValueForumStub(topic.title, firstBody)) continue;
+
+      const cleanTitle = sanitizePlainText(topic.title, 180);
+      const cleanSummary = sanitizePlainText(firstBody, 240);
+      const humanExcerpt = posts
+        .filter((p) => !p.isAiAssistant && !detectPostIdentity(p.author, p.body).isAiAssistant)
+        .slice(0, 3)
+        .map((p) => sanitizePlainText(p.body, 500))
+        .filter(Boolean)
+        .join('\n\n');
+      if (!humanExcerpt || hasDegradedBoilerplate(humanExcerpt)) continue;
+
+      const { workArea } = classifyWorkArea(`${cleanTitle} ${cleanSummary}`);
       candidates.push({
-        slug: slugify(`forum-${topic.title}`, `forum-${topic.id}`),
-        topicTitle: topic.title,
-        topicSummary: firstBody.slice(0, 260),
-        sourceExcerpt: posts.slice(0, 3).map((p) => `${p.author}: ${p.body}`).join('\n\n'),
+        slug: slugify(`forum-${cleanTitle}`, `forum-${topic.id}`),
+        topicTitle: cleanTitle,
+        topicSummary: cleanSummary,
+        sourceExcerpt: humanExcerpt,
         workArea,
         sourceUrl: topic.url || null,
         sourceForumTopicId: topic.id
@@ -130,18 +153,35 @@ export async function runCurator(options = {}) {
     }
 
     for (const item of feedItems) {
+      if (isSponsoredOrNoise(item).skip) continue;
+      const cleanTitle = sanitizePlainText(item.title, 180);
+      const cleanSummary = sanitizePlainText(item.summary || item.title, 320);
+      const wordCount = `${cleanTitle} ${cleanSummary}`.trim().split(/\s+/).filter(Boolean).length;
+      if (wordCount < 12) continue;
+      if (typeof store.hasPublishedNewsUrl === 'function' && item.url && store.hasPublishedNewsUrl(item.url)) {
+        continue;
+      }
       candidates.push({
-        slug: slugify(`brief-${item.title}`, 'brief'),
-        topicTitle: item.title,
-        topicSummary: item.summary || item.title,
-        sourceExcerpt: `${item.source}: ${item.summary || item.title}`,
+        slug: slugify(`brief-${cleanTitle}`, 'brief'),
+        topicTitle: cleanTitle,
+        topicSummary: cleanSummary,
+        sourceExcerpt: `${item.source}: ${cleanSummary}`,
         workArea: item.workArea || 'project-delivery',
         sourceUrl: item.url || null,
         sourceForumTopicId: null
       });
     }
 
-    const freshCandidate = candidates.find((c) => !store.getArticleBySlug(c.slug));
+    const existingArticles = store.listArticles({ limit: 200 });
+    const existingUrls = new Set(existingArticles.map((a) => String(a.sourceUrl || '').toLowerCase()).filter(Boolean));
+    const existingTopics = new Set(existingArticles.map((a) => String(a.sourceForumTopicId || '')).filter(Boolean));
+
+    const freshCandidate = candidates.find((c) => {
+      if (store.getArticleBySlug(c.slug)) return false;
+      if (c.sourceUrl && existingUrls.has(String(c.sourceUrl).toLowerCase())) return false;
+      if (c.sourceForumTopicId && existingTopics.has(String(c.sourceForumTopicId))) return false;
+      return true;
+    });
 
     let draftedArticle = null;
     if (freshCandidate) {
@@ -157,8 +197,10 @@ export async function runCurator(options = {}) {
         env,
         fetchImpl
       });
-      draftedArticle = store.upsertArticle(articleDraft, { allowDowngradeVerified: false });
-      summary.draftedArticleSlug = draftedArticle.slug;
+      if (articleDraft) {
+        draftedArticle = store.upsertArticle(articleDraft, { allowDowngradeVerified: false });
+        summary.draftedArticleSlug = draftedArticle.slug;
+      }
     }
 
     // 4. Optionally post clearly labeled TACHOS AI Technical Assistant brief on TACHOS_AI_BOARD_ID

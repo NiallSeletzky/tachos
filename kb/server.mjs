@@ -806,6 +806,14 @@ export function createTachosKbServer(options = {}) {
         return;
       }
 
+      if (req.method === 'POST' && routePath === '/api/v1/admin/articles/hygiene') {
+        if (!requireAdminAuth(req, res)) return;
+        const body = await readJsonBody(req);
+        const report = store.runArticleHygiene({ dryRun: Boolean(body.dryRun) });
+        sendJson(res, 200, { ok: true, ...report });
+        return;
+      }
+
       // 1g. Public Industry News & Technical Wire endpoints (+ RSS feed & Weekly Digests)
       if (req.method === 'GET' && routePath === '/api/v1/news/rss.xml') {
         const items = store.listNewsWireItems({ status: 'published', limit: 30 });
@@ -1499,7 +1507,7 @@ export function createTachosKbServer(options = {}) {
           });
 
           let specialistReply = null;
-          if (body.askSpecialist === true && created?.topicId) {
+          if (body.askSpecialist === true && /^\d+$/.test(String(created?.topicId || ''))) {
             try {
               const questionText = `${body.subject || ''}\n\n${body.message || ''}`.trim().slice(0, 580);
               const specId = typeof body.specialist === 'string' ? body.specialist.trim() : 'auto';

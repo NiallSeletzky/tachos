@@ -8,6 +8,7 @@
 import { parseFeedXml } from './dc-feeds.mjs';
 import { fetchReadableSnippet } from '../research/web-researcher.mjs';
 import { callLlmWithFailover } from '../llm.mjs';
+import { matchesKeyword, stripHtmlSafe } from '../sanitize.mjs';
 
 export const NEWS_WIRE_SPECIALIST = Object.freeze({
   id: 'news-wire',
@@ -51,7 +52,8 @@ const SPONSORED_PATTERNS = [
   /\bregister\s+now\s+for\s+our\s+webinar\b/i,
   /\bdownload\s+(?:the|our)\s+(?:free\s+)?whitepaper\b/i,
   /\/sponsored\//i,
-  /\/advertorial\//i
+  /\/advertorial\//i,
+  /\b(?:serve\s+more\s+shoppers|retail\s+ai\s+assistant|e-?commerce\s+shoppers?|geforce\s+rtx|gaming\s+gpu)\b/i
 ];
 
 const INDUSTRY_NEWS_KEYWORDS = [
@@ -75,8 +77,8 @@ const TECHNICAL_DEEP_KEYWORDS = [
 ];
 
 export function isSponsoredOrNoise(item = {}) {
-  const title = String(item?.title || '').trim();
-  const summary = String(item?.summary || '').trim();
+  const title = stripHtmlSafe(String(item?.title || '')).trim();
+  const summary = stripHtmlSafe(String(item?.summary || '')).trim();
   const url = String(item?.url || '').trim();
   const combined = `${title} ${summary} ${url}`;
   if (!title || title.length < 8) return { skip: true, reason: 'empty_or_short_title' };
@@ -93,7 +95,7 @@ function scoreKeywordHits(text, keywords) {
   let score = 0;
   const matched = [];
   for (const kw of keywords) {
-    if (lower.includes(kw)) {
+    if (matchesKeyword(lower, kw)) {
       score += kw.includes(' ') || kw.includes('-') || kw.length >= 7 ? 3 : 2;
       matched.push(kw);
     }
