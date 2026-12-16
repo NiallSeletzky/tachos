@@ -12,4 +12,5 @@ ExecStart=/usr/bin/node /srv/ai/repos/tachos/kb/agents/tachos-curator.mjs
 TimeoutStartSec=420
 NoNewPrivileges=true
 ProtectSystem=strict
+PrivateTmp=true
 ReadWritePaths=/srv/ai/data/tachos-kb

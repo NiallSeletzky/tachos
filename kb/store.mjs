@@ -670,6 +670,7 @@ export class TachosKbStore {
   _configurePragmas() {
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA foreign_keys = ON;');
+    this.db.exec('PRAGMA temp_store = MEMORY;');
     if (this.dbPath !== ':memory:') {
       this.db.exec('PRAGMA journal_mode = WAL;');
       this.db.exec('PRAGMA synchronous = NORMAL;');
@@ -2358,7 +2359,8 @@ export class TachosKbStore {
           );
         }
         if (orphanPostsCount > 0) {
-          this.db.prepare("DELETE FROM forum_posts WHERE id LIKE 'live_%' OR topic_id LIKE 'live_%'").run();
+          this.db.prepare("DELETE FROM forum_posts WHERE id LIKE 'live_%'").run();
+          this.db.prepare("DELETE FROM forum_posts WHERE topic_id LIKE 'live_%'").run();
         }
         if (orphanTopicsCount > 0) {
           this.db.prepare("DELETE FROM forum_topics WHERE id LIKE 'live_%'").run();
