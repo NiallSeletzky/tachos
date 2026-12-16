@@ -66,6 +66,8 @@ test('Word-boundary keyword matching prevents short-code false positives (sc/sn/
 test('SQLite listArticles sorts Engineer-Verified guides in canonical Five Works order (WA-01..WA-05)', () => {
   const store = createStore({ dbPath: ':memory:' });
   try {
+    const tempStore = store.db.prepare('PRAGMA temp_store').get();
+    assert.equal(Number(tempStore?.temp_store), 2);
     const verified = store.listArticles({ status: 'engineer_verified' });
     assert.deepEqual(
       verified.map((a) => a.workArea),

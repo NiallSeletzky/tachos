@@ -12,4 +12,5 @@ ExecStart=/usr/bin/node /srv/ai/repos/tachos/kb/agents/specialist-fleet.mjs --mo
 TimeoutStartSec=420
 NoNewPrivileges=true
 ProtectSystem=strict
+PrivateTmp=true
 ReadWritePaths=/srv/ai/data/tachos-kb
