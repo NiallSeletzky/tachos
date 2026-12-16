@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Passive Optical Networks (PON) &amp; Passive Optical LAN (POL) for Data Centre Campuses | TACHOS Briefings</title>
+<meta name="description" content="Concise UK data-centre engineering briefing on Passive Optical LAN (POL), XGS-PON, 25G-PON, 50G-PON wavelength coexistence, 1x32 optical link budgets, SC/APC craft, and campus vs. compute-fabric boundaries.">
+<link rel="canonical" href="https://tachos.co.uk/briefings/passive-optical-lan-pon-data-centre-campuses.html">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="Passive Optical Networks (PON) &amp; Passive Optical LAN (POL) for Data Centre Campuses | TACHOS">
+<meta property="og:description" content="Architecture, ITU-T standards evolution, wavelength coexistence, worked 1x32 XGS-PON link budget, and physical-layer craft for modern data centre campuses.">
+<meta property="og:url" content="https://tachos.co.uk/briefings/passive-optical-lan-pon-data-centre-campuses.html">
+<link rel="stylesheet" href="../styles.css?v=5">
+<link rel="stylesheet" href="../tachos-kb.css?v=5">
+<style>
+.briefing-wrap{max-width:920px;margin:0 auto;padding:36px 24px 64px}
+.briefing-card{background:#fff;border:1px solid rgba(25,39,51,.12);border-radius:14px;padding:32px 36px;box-shadow:0 12px 32px rgba(25,39,51,.06)}
+.briefing-kicker{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.briefing-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.briefing-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.briefing-pill--teal{background:rgba(23,101,121,.12);color:var(--teal)}
+.briefing-pill--ink{background:var(--ink);color:var(--cream)}
+.briefing-pill--coral{background:rgba(222,96,70,.14);color:#b03b24}
+.briefing-title{font-size:clamp(26px,3.8vw,38px);line-height:1.15;margin:8px 0 12px;color:var(--ink);letter-spacing:-.02em}
+.briefing-meta{font-size:14px;color:var(--muted);margin:0 0 18px}
+.briefing-actions{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 24px;padding-bottom:20px;border-bottom:1px solid rgba(25,39,51,.12)}
+.briefing-card h2{font-size:21px;color:var(--ink);margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--paper)}
+.briefing-card p{margin:0 0 12px;line-height:1.65;color:var(--ink)}
+.briefing-card ul{margin:0 0 14px;padding-left:20px;line-height:1.62}
+.briefing-card li{margin-bottom:7px}
+.briefing-callout{background:var(--paper);border-left:4px solid var(--teal);padding:16px 18px;border-radius:0 10px 10px 0;margin:16px 0}
+.briefing-callout--warn{background:#fdf3f0;border-left-color:var(--coral)}
+.briefing-callout strong{color:var(--ink)}
+.briefing-boundary{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.briefing-boundary__box{border-radius:10px;padding:16px 18px;border:1px solid rgba(25,39,51,.12)}
+.briefing-boundary__box--no{background:#fdf4f1;border-top:4px solid var(--coral)}
+.briefing-boundary__box--yes{background:#f2f8f9;border-top:4px solid var(--teal)}
+.briefing-boundary__box h3{margin:0 0 8px;font-size:15px;text-transform:uppercase;letter-spacing:.05em}
+.briefing-boundary__box--no h3{color:#a83822}
+.briefing-boundary__box--yes h3{color:var(--teal)}
+.briefing-table-wrap{overflow-x:auto;margin:16px 0;border:1px solid rgba(25,39,51,.14);border-radius:10px}
+.briefing-table{width:100%;border-collapse:collapse;font-size:12.8px;line-height:1.42}
+.briefing-table th{background:var(--ink);color:var(--cream);text-align:left;padding:9px 10px;font-weight:700}
+.briefing-table td{padding:8px 10px;border-top:1px solid rgba(25,39,51,.1);vertical-align:top}
+.briefing-table tbody tr:nth-child(even){background:#faf7f2}
+.briefing-table tr.is-subtotal td{background:var(--paper);font-weight:700}
+.briefing-table tr.is-total td{background:#e9f4f6;font-weight:700;color:var(--ink);border-top:2px solid var(--teal)}
+.briefing-figure{margin:20px 0;background:#fcfaf6;border:1px solid rgba(25,39,51,.14);border-radius:12px;padding:14px 14px 12px;break-inside:avoid;page-break-inside:avoid}
+.briefing-figure svg{display:block;width:100%;height:auto}
+.briefing-figure figcaption{margin-top:10px;font-size:12.5px;color:var(--muted);line-height:1.45}
+.briefing-refs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;font-size:13.5px;margin:12px 0 0;padding:0;list-style:none}
+.briefing-refs li{padding:7px 10px;background:var(--paper);border-radius:6px;margin:0}
+.briefing-print-banner{display:none}
+@media(max-width:740px){
+ .briefing-wrap{padding:20px 14px 44px}
+ .briefing-card{padding:20px 18px}
+ .briefing-boundary{grid-template-columns:1fr}
+ .briefing-refs{grid-template-columns:1fr}
+}
+@media print{
+ @page{size:A4;margin:8.5mm 11mm}
+ body{background:#fff!important;color:#192733;font-size:8.6pt;line-height:1.34;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .page-header,.briefing-actions,.no-print{display:none!important}
+ .briefing-print-banner{display:flex!important;justify-content:space-between;align-items:baseline;border-bottom:2px solid #192733;padding-bottom:4px;margin-bottom:8px;font-size:8.2pt;color:#42505a}
+ .briefing-print-banner strong{font-size:12pt;color:#192733;letter-spacing:-.04em}
+ .briefing-wrap{max-width:none;padding:0;margin:0}
+ .briefing-card{border:0;box-shadow:none;padding:0;border-radius:0}
+ .briefing-kicker{margin-bottom:4px}
+ .briefing-pill{padding:2px 7px;font-size:7.2pt}
+ .briefing-title{font-size:16.5pt;margin:2px 0 4px}
+ .briefing-meta{font-size:8.2pt;margin:0 0 8px}
+ .briefing-callout{padding:8px 11px;margin:8px 0}
+ .briefing-card h2{font-size:11pt;margin:10px 0 4px;padding-bottom:2px;break-after:avoid;page-break-after:avoid}
+ .briefing-card p,.briefing-card li{font-size:8.4pt;margin-bottom:3.5px;line-height:1.34}
+ .briefing-card ul{margin:0 0 6px}
+ .briefing-boundary{gap:9px;margin:8px 0;break-inside:avoid}
+ .briefing-boundary__box{padding:8px 10px}
+ .briefing-boundary__box h3{font-size:8.6pt;margin-bottom:4px}
+ .briefing-boundary__box p,.briefing-boundary__box li{font-size:8.1pt!important}
+ .briefing-table-wrap{margin:6px 0}
+ .briefing-table{font-size:7.6pt;line-height:1.28}
+ .briefing-table th,.briefing-table td{padding:3.8px 5.5px}
+ .briefing-callout,.briefing-table-wrap,.briefing-figure{break-inside:avoid;page-break-inside:avoid}
+ .briefing-figure{padding:6px 8px 5px;margin:7px 0}
+ .briefing-figure svg{max-height:57mm;width:100%}
+ .briefing-figure figcaption{margin-top:4px;font-size:7.6pt;line-height:1.28}
+ .briefing-refs{gap:4px 10px;font-size:7.8pt;margin-top:5px}
+ .briefing-refs li{padding:3.5px 7px}
+ .company-footer{margin-top:7px;padding:6px 0 0;border-top:1px solid #cbd3d8;font-size:7.6pt}
+}
+</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Passive Optical Networks (PON) & Passive Optical LAN (POL) for Modern Data Centre Campuses & Enterprise Fibre Infrastructure","datePublished":"2026-12-16","dateModified":"2026-12-16","inLanguage":"en-GB","author":{"@type":"Organization","name":"TACHOS LTD"},"publisher":{"@type":"Organization","name":"TACHOS LTD","url":"https://tachos.co.uk/"},"mainEntityOfPage":"https://tachos.co.uk/briefings/passive-optical-lan-pon-data-centre-campuses.html","description":"Engineering briefing covering Passive Optical LAN (POL), ITU-T GPON/XGS-PON/NG-PON2/50G-PON and 25GS-PON MSA v4 coexistence, 1x32 link-budget physics, SC/APC craft, and data centre campus architectural boundaries."}</script>
+</head>
+<body class="work-page">
+<header class="page-header no-print">
+ <a href="../index.html" aria-label="TACHOS home"><span class="brand">TACHOS <span class="stache" aria-hidden="true">〰</span></span></a>
+ <nav style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px">
+  <a href="../index.html">Home</a>
+  <a href="../cabling.html">WA-03 Cabling</a>
+  <a href="index.html">All Briefings</a>
+  <a href="/forum/viewforum.php?f=7">Cables &amp; Wires Forum</a>
+ </nav>
+</header>
+
+<main class="briefing-wrap">
+ <div class="briefing-print-banner">
+  <strong>TACHOS 〰</strong>
+  <span>Technical Briefing Paper · WA-03 Cabling &amp; Data Centre Developments · 16 December 2026</span>
+ </div>
+
+ <article class="briefing-card">
+  <div class="briefing-kicker">
+   <div class="briefing-badges">
+    <span class="briefing-pill briefing-pill--ink">Technical Briefing</span>
+    <span class="briefing-pill briefing-pill--teal">WA-03 · Optical Fibre</span>
+    <span class="briefing-pill briefing-pill--coral">Data Centre Development</span>
+   </div>
+   <span style="font-size:13px;color:var(--muted)">16 December 2026 · 5 min read</span>
+  </div>
+
+  <p class="eyebrow" style="margin:0 0 6px"><a href="../index.html">TACHOS</a> / <a href="index.html">BRIEFINGS</a> / OPTICAL FIBRE &amp; CAMPUS INFRASTRUCTURE</p>
+  <h1 class="briefing-title">Passive Optical Networks (PON) &amp; Passive Optical LAN (POL) for Modern Data Centre Campuses</h1>
+  <p class="briefing-meta">Authored by <strong>Cable_Bot · TACHOS Optical Fibre Desk</strong> · Reviewed by <strong>Principal Technical Editor</strong> · Published by <strong>TACHOS LTD</strong> (Company No. 17459934)</p>
+
+  <div class="briefing-actions no-print">
+   <a class="tk-btn tk-btn--teal tk-btn--sm" href="passive-optical-lan-pon-data-centre-campuses.pdf" download>Download PDF Paper ↓</a>
+   <a class="tk-btn tk-btn--ink tk-btn--sm" href="/forum/viewforum.php?f=7">Discuss in Cables &amp; Wires ↗</a>
+   <a class="tk-btn tk-btn--ghost tk-btn--sm" href="../cabling.html">WA-03 Cabling</a>
+   <a class="tk-btn tk-btn--ghost tk-btn--sm" href="index.html">All Briefings</a>
+  </div>
+
+  <div class="briefing-callout">
+   <strong>Executive Summary.</strong> Multi-hall data centre campuses carry avoidable physical-layer overhead. While white-space compute fabrics run over dedicated single-mode trunks, campus support networks—Building Management Systems (BMS), Electrical Power Monitoring Systems (EPMS), CCTV, access control, Wi-Fi 7, and offices—often remain tied to legacy three-tier copper LANs. Every intermediate distribution frame (IDF) adds power draw, cooling load, UPS capacity, and switch lifecycle cost. <strong>Passive Optical LAN (POL)</strong>, built on symmetrical 10G <strong>XGS-PON</strong>, replaces intermediate active switches with unpowered optical splitters over <strong>ISO/IEC 11801 OS2 single-mode fibre</strong> reaching up to 20 km.
+  </div>
+
+  <h2>1. Legacy Copper LAN vs. Passive Optical LAN</h2>
+  <p>Traditional enterprise LANs use hierarchical active switching from core to building aggregation and floor closets (IDFs). Category copper caps at <strong>100 m</strong>; legacy multimode fibre is rate-limited to <strong>100–550 m</strong> (300 m OM3 / 400 m OM4 at 10GBASE-SR). Every IDF adds conditioned space, dual power, UPS backup, and switch lifecycle overhead.</p>
+  <p>A <strong>Passive Optical LAN</strong> flattens this onto a passive single-mode Optical Distribution Network (ODN):</p>
+  <ul>
+   <li><strong>Optical Line Terminal (OLT):</strong> Centralised in the MDF/core for switching, policy, and optical transmission.</li>
+   <li><strong>OS2 Single-Mode Fibre:</strong> Reaches up to <strong>20 km</strong> without regeneration across multi-hall estates, substations, and perimeter gates.</li>
+   <li><strong>Passive Optical Splitters:</strong> Unpowered planar lightwave circuit (PLC) devices replacing active aggregation switches—zero power, zero cooling.</li>
+   <li><strong>Optical Network Terminals (ONTs):</strong> Edge units terminating fibre and delivering Ethernet and Power over Ethernet (PoE) to endpoints.</li>
+  </ul>
+
+  <figure class="briefing-figure">
+   <svg viewBox="0 0 860 340" role="img" aria-labelledby="fig1-title fig1-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="fig1-title">Figure 1: Traditional Copper LAN vs. Passive Optical LAN (POL) Architecture</title>
+    <desc id="fig1-desc">Side-by-side comparison showing legacy three-tier copper LAN with powered intermediate closets versus Passive Optical LAN with a central OLT, single-mode OS2 fibre, unpowered 1x32 optical splitter, and edge ONTs.</desc>
+    <rect x="0" y="0" width="860" height="340" rx="10" fill="#fffaf2"/>
+    <!-- Left panel: Legacy Copper LAN -->
+    <rect x="16" y="16" width="404" height="278" rx="10" fill="#fdf4f1" stroke="#de6046" stroke-width="1.5"/>
+    <rect x="16" y="16" width="404" height="34" rx="10" fill="#de6046"/>
+    <rect x="16" y="38" width="404" height="12" fill="#de6046"/>
+    <text x="32" y="38" fill="#fffaf2" font-family="Arial,sans-serif" font-size="13" font-weight="700">LEGACY 3-TIER COPPER / ACTIVE LAN</text>
+
+    <rect x="128" y="64" width="180" height="34" rx="6" fill="#192733"/>
+    <text x="218" y="85" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="12" font-weight="700">Core Switch / Router (MDF)</text>
+
+    <line x1="218" y1="98" x2="218" y2="118" stroke="#192733" stroke-width="2"/>
+    <rect x="108" y="118" width="220" height="34" rx="6" fill="#fff" stroke="#de6046" stroke-width="1.5"/>
+    <text x="218" y="139" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="11.5" font-weight="700">Building Aggregation Switch (Active)</text>
+
+    <line x1="168" y1="152" x2="112" y2="178" stroke="#42505a" stroke-width="1.8" stroke-dasharray="4,3"/>
+    <line x1="268" y1="152" x2="324" y2="178" stroke="#42505a" stroke-width="1.8" stroke-dasharray="4,3"/>
+    <text x="218" y="170" text-anchor="middle" fill="#a83822" font-family="Arial,sans-serif" font-size="10" font-weight="700">MMF 100–550 m</text>
+
+    <rect x="34" y="178" width="156" height="42" rx="6" fill="#fff" stroke="#de6046" stroke-width="1.5"/>
+    <text x="112" y="196" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="11" font-weight="700">Floor IDF Closet A</text>
+    <text x="112" y="211" text-anchor="middle" fill="#a83822" font-family="Arial,sans-serif" font-size="9.5">Power · Cooling · UPS</text>
+
+    <rect x="246" y="178" width="156" height="42" rx="6" fill="#fff" stroke="#de6046" stroke-width="1.5"/>
+    <text x="324" y="196" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="11" font-weight="700">Floor IDF Closet B</text>
+    <text x="324" y="211" text-anchor="middle" fill="#a83822" font-family="Arial,sans-serif" font-size="9.5">Power · Cooling · UPS</text>
+
+    <line x1="112" y1="220" x2="112" y2="244" stroke="#de6046" stroke-width="2"/>
+    <line x1="324" y1="220" x2="324" y2="244" stroke="#de6046" stroke-width="2"/>
+    <text x="218" y="236" text-anchor="middle" fill="#a83822" font-family="Arial,sans-serif" font-size="10" font-weight="700">CATx Copper ≤ 100 m limit</text>
+
+    <rect x="34" y="244" width="368" height="36" rx="6" fill="#f6eee1" stroke="#42505a" stroke-width="1"/>
+    <text x="218" y="266" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="11">Endpoints: BMS · CCTV · Access · Wi-Fi · Offices</text>
+
+    <!-- Right panel: Passive Optical LAN -->
+    <rect x="440" y="16" width="404" height="278" rx="10" fill="#f2f8f9" stroke="#176579" stroke-width="1.5"/>
+    <rect x="440" y="16" width="404" height="34" rx="10" fill="#176579"/>
+    <rect x="440" y="38" width="404" height="12" fill="#176579"/>
+    <text x="456" y="38" fill="#fffaf2" font-family="Arial,sans-serif" font-size="13" font-weight="700">PASSIVE OPTICAL LAN (POL / XGS-PON)</text>
+
+    <rect x="526" y="64" width="232" height="40" rx="6" fill="#192733"/>
+    <text x="642" y="81" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="12" font-weight="700">Central OLT (Campus MDF)</text>
+    <text x="642" y="96" text-anchor="middle" fill="#f6c477" font-family="Arial,sans-serif" font-size="9.5">Redundant -48 V DC · Up to 256 PON ports</text>
+
+    <line x1="642" y1="104" x2="642" y2="132" stroke="#176579" stroke-width="2.5"/>
+    <text x="748" y="122" text-anchor="middle" fill="#176579" font-family="Arial,sans-serif" font-size="10" font-weight="700">OS2 Single-Mode ≤ 20 km</text>
+
+    <!-- Passive Splitter triangle/box -->
+    <rect x="530" y="132" width="224" height="44" rx="6" fill="#fff" stroke="#176579" stroke-width="2"/>
+    <circle cx="550" cy="154" r="6" fill="#2e8b57"/>
+    <text x="650" y="150" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="11.5" font-weight="700">Passive 1×32 PLC Splitter</text>
+    <text x="650" y="166" text-anchor="middle" fill="#176579" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">ZERO POWER · ZERO COOLING · SC/APC</text>
+
+    <!-- Fan-out lines -->
+    <line x1="590" y1="176" x2="508" y2="206" stroke="#176579" stroke-width="1.8"/>
+    <line x1="642" y1="176" x2="642" y2="206" stroke="#176579" stroke-width="1.8"/>
+    <line x1="694" y1="176" x2="776" y2="206" stroke="#176579" stroke-width="1.8"/>
+
+    <rect x="456" y="206" width="106" height="32" rx="5" fill="#192733"/>
+    <text x="509" y="226" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">In-Wall ONT</text>
+
+    <rect x="588" y="206" width="108" height="32" rx="5" fill="#192733"/>
+    <text x="642" y="226" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">1U PoE ONT</text>
+
+    <rect x="720" y="206" width="108" height="32" rx="5" fill="#192733"/>
+    <text x="774" y="226" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">Ind / SFP ONT</text>
+
+    <rect x="456" y="248" width="372" height="32" rx="6" fill="#e6f2f4" stroke="#176579" stroke-width="1"/>
+    <text x="642" y="268" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="11" font-weight="700">Converged Campus: BMS · CCTV · Wi-Fi 7 · NOC · OOB</text>
+
+    <!-- Bottom boundary bar -->
+    <rect x="16" y="304" width="828" height="24" rx="5" fill="#192733"/>
+    <text x="430" y="320" text-anchor="middle" fill="#f6c477" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">ENGINEERING BOUNDARY: Deploy POL for campus &amp; facility networks — retain dedicated P2P OS2/OM4 MPO trunks for white-space compute.</text>
+   </svg>
+   <figcaption><strong>Figure 1 — Traditional LAN vs. Passive Optical LAN (POL) Architecture.</strong> Flattening intermediate active closets into passive OS2 splitters eliminates distributed IDF power, cooling, and switch maintenance across multi-hall estates.</figcaption>
+  </figure>
+
+  <h2>2. Data Centre Engineering Boundary: Where POL Fits — and Where It Does Not</h2>
+  <div class="briefing-boundary">
+   <div class="briefing-boundary__box briefing-boundary__box--no">
+    <h3>Do NOT Use PON / POL Here</h3>
+    <p style="margin:0;font-size:14px">PON is a shared-medium, point-to-multipoint architecture using Time-Division Multiple Access (TDMA) upstream arbitration. It is <strong>unsuitable for East-West AI/GPU clusters, spine-leaf fabrics, or storage networks</strong>, which mandate dedicated point-to-point OS2/OM4 trunks, dense MPO/MMC harnesses, and deterministic low-latency 400G/800G/1.6T links.</p>
+   </div>
+   <div class="briefing-boundary__box briefing-boundary__box--yes">
+    <h3>DO Evaluate XGS-PON / POL Here</h3>
+    <ul style="margin:0;padding-left:18px;font-size:14px">
+     <li><strong>BMS, EPMS &amp; DCIM Telemetry:</strong> Electrically isolated fibre across switchgear rooms, chiller yards, and plant areas.</li>
+     <li><strong>Physical Security &amp; CCTV:</strong> Long-reach feeds to perimeter fences, mantraps, and gatehouses beyond the 100 m copper limit.</li>
+     <li><strong>Corporate, NOC &amp; Staging Offices:</strong> Converged workstation and <strong>Wi-Fi 7</strong> backhaul under centralised policy.</li>
+     <li><strong>Resilient Out-of-Band (OOB) Management:</strong> Passive optical distribution to console servers without powered intermediate closets.</li>
+    </ul>
+   </div>
+  </div>
+
+  <h2>3. PON Standards Evolution &amp; Wavelength Coexistence</h2>
+  <p><strong>XGS-PON</strong> is today's commercial workhorse; <strong>25G-PON</strong> and <strong>50G-PON</strong> define the next enterprise capacity tier.</p>
+
+  <div class="briefing-table-wrap">
+   <table class="briefing-table">
+    <thead>
+     <tr>
+      <th>Standard</th>
+      <th>Specification</th>
+      <th>Line Rate (Down / Up)</th>
+      <th>Wavelengths (Down / Up)</th>
+      <th>ODN Loss Classes</th>
+      <th>Key Engineering Notes</th>
+     </tr>
+    </thead>
+    <tbody>
+     <tr>
+      <td><strong>GPON</strong></td>
+      <td>ITU-T G.984</td>
+      <td>2.488 / 1.244 Gbps</td>
+      <td>1490 / 1310 nm</td>
+      <td>B+ (13–28), C+ (17–32 dB)</td>
+      <td>Downstream AES-128; mature legacy</td>
+     </tr>
+     <tr>
+      <td><strong>XGS-PON</strong></td>
+      <td>ITU-T G.9807.1</td>
+      <td>9.953 / 9.953 Gbps</td>
+      <td>1577 / 1270 nm</td>
+      <td>N1 (14–29), N2 (16–31), E1 (18–33), E2 (20–35 dB)</td>
+      <td>Bidirectional AES-128 mandatory (AES-256 optional/profile-based); mainstream workhorse</td>
+     </tr>
+     <tr>
+      <td><strong>NG-PON2</strong></td>
+      <td>ITU-T G.989</td>
+      <td>Up to 40 Gbps (4× λ)</td>
+      <td>1596–1603 / 1524–1544 nm</td>
+      <td>N1 / N2 / E1 / E2</td>
+      <td>Tunable TWDM; high optics cost limited enterprise adoption</td>
+     </tr>
+     <tr>
+      <td><strong>25G-PON</strong></td>
+      <td>25GS-PON MSA (v4, Jun 2026)</td>
+      <td>24.88 / 9.95 or 24.88 Gbps</td>
+      <td>1358 / 1270, 1286, or 1300 nm</td>
+      <td>N1 / N2 / E1 (up to 33 dB)</td>
+      <td>Single O-band λ; mature 25G NRZ optics</td>
+     </tr>
+     <tr>
+      <td><strong>50G-PON</strong></td>
+      <td>ITU-T G.9804.1/.2/.3</td>
+      <td>49.77 / 12.44, 24.88, or 49.77 Gbps</td>
+      <td>1342 / 1270, 1286, or 1300 nm</td>
+      <td>N1 / N2 / C+ / E1 (up to 33 dB)</td>
+      <td>DSP equalisation &amp; LDPC FEC; commercial ramp</td>
+     </tr>
+    </tbody>
+   </table>
+  </div>
+
+  <p><strong>Coexistence Without Re-Cabling:</strong> GPON (1310/1490 nm), legacy RF video (1550 nm), XGS-PON (1270/1577 nm), and 25G/50G-PON (O-band 1358/1342 nm; selectable upstream: 1300 nm with XGS-PON, 1270 nm with GPON, or 1286 nm for triple coexistence) occupy distinct spectra. Combined via <strong>Combo PON OLT optics</strong> or a passive <strong>coexistence element (CEx)</strong>, <strong>the OS2 cabling plant stays unchanged</strong> while ONTs upgrade selectively.</p>
+
+  <figure class="briefing-figure">
+   <svg viewBox="0 0 860 285" role="img" aria-labelledby="fig2-title fig2-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="fig2-title">Figure 2: Multi-Generation PON Wavelength Coexistence Spectrum (1260–1610 nm)</title>
+    <desc id="fig2-desc">Optical wavelength allocation across O-band, E-band, S-band, C-band, and L-band showing non-overlapping bands for XGS-PON, GPON, 25G-PON, 50G-PON, RF video overlay, and NG-PON2.</desc>
+    <rect x="0" y="0" width="860" height="285" rx="10" fill="#fffaf2"/>
+    <text x="20" y="28" fill="#192733" font-family="Arial,sans-serif" font-size="13" font-weight="700">MULTI-GENERATION PON WAVELENGTH COEXISTENCE SPECTRUM (OS2 SINGLE-MODE)</text>
+
+    <!-- Optical band backdrop (1260nm = x:40, 1610nm = x:820 -> 2.2286 px/nm) -->
+    <rect x="40" y="42" width="223" height="172" fill="#edf6f8"/>
+    <text x="151" y="57" text-anchor="middle" fill="#176579" font-family="Arial,sans-serif" font-size="10" font-weight="700">O-BAND (1260–1360 nm)</text>
+
+    <rect x="263" y="42" width="223" height="172" fill="#f7f3eb"/>
+    <text x="374" y="57" text-anchor="middle" fill="#7a756c" font-family="Arial,sans-serif" font-size="10" font-weight="700">E-BAND (1360–1460 nm)</text>
+
+    <rect x="486" y="42" width="156" height="172" fill="#eef4f2"/>
+    <text x="564" y="57" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="10" font-weight="700">S-BAND (1460–1530)</text>
+
+    <rect x="642" y="42" width="78" height="172" fill="#f9f1ec"/>
+    <text x="681" y="57" text-anchor="middle" fill="#8b4f3d" font-family="Arial,sans-serif" font-size="10" font-weight="700">C (1530–65)</text>
+
+    <rect x="720" y="42" width="100" height="172" fill="#eef3f7"/>
+    <text x="770" y="57" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="10" font-weight="700">L-BAND</text>
+
+    <!-- Row 1: Upstream (US) bands (y=72..126) -->
+    <text x="20" y="106" fill="#42505a" font-family="Arial,sans-serif" font-size="10" font-weight="700">US</text>
+    <!-- XGS-PON US 1260-1280 -->
+    <rect x="40" y="76" width="45" height="44" rx="4" fill="#176579"/>
+    <text x="62" y="95" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">XGS</text>
+    <text x="62" y="109" text-anchor="middle" fill="#f6c477" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">1270</text>
+
+    <!-- 25G/50G US Triple Coex 1286 -->
+    <rect x="89" y="76" width="24" height="44" rx="4" fill="#d99426"/>
+    <text x="101" y="95" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">3×C</text>
+    <text x="101" y="109" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="8" font-weight="700">1286</text>
+
+    <!-- GPON US 1290-1330 + 1300 opt -->
+    <rect x="116" y="76" width="80" height="44" rx="4" fill="#192733"/>
+    <text x="156" y="95" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">GPON US</text>
+    <text x="156" y="109" text-anchor="middle" fill="#c8d6df" font-family="Arial,sans-serif" font-size="8.5">1310 (1300 opt)</text>
+
+    <!-- NG-PON2 US 1524-1544 -->
+    <rect x="628" y="76" width="46" height="44" rx="4" fill="#4f8391"/>
+    <text x="651" y="95" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">NG-PON2</text>
+    <text x="651" y="109" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="8">1524–44</text>
+
+    <!-- Row 2: Downstream (DS) bands (y=138..194) -->
+    <text x="20" y="172" fill="#42505a" font-family="Arial,sans-serif" font-size="10" font-weight="700">DS</text>
+    <!-- 50G-PON DS 1342 -->
+    <rect x="208" y="140" width="32" height="46" rx="4" fill="#de6046"/>
+    <text x="224" y="159" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9" font-weight="700">50G</text>
+    <text x="224" y="173" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="8.5">1342</text>
+
+    <!-- 25G-PON DS 1358 -->
+    <rect x="244" y="140" width="32" height="46" rx="4" fill="#b34029"/>
+    <text x="260" y="159" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9" font-weight="700">25G</text>
+    <text x="260" y="173" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="8.5">1358</text>
+
+    <!-- GPON DS 1480-1500 -->
+    <rect x="530" y="140" width="46" height="46" rx="4" fill="#192733"/>
+    <text x="553" y="159" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">GPON</text>
+    <text x="553" y="173" text-anchor="middle" fill="#c8d6df" font-family="Arial,sans-serif" font-size="8.5">1490</text>
+
+    <!-- RF Video Overlay 1550-1560 -->
+    <rect x="686" y="140" width="26" height="46" rx="4" fill="#7a8894"/>
+    <text x="699" y="159" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">RF</text>
+    <text x="699" y="173" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="8">1550</text>
+
+    <!-- XGS-PON DS 1575-1581 -->
+    <rect x="734" y="140" width="42" height="46" rx="4" fill="#176579"/>
+    <text x="755" y="159" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">XGS</text>
+    <text x="755" y="173" text-anchor="middle" fill="#f6c477" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">1577</text>
+
+    <!-- NG-PON2 DS 1596-1603 -->
+    <rect x="782" y="140" width="38" height="46" rx="4" fill="#4f8391"/>
+    <text x="801" y="159" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="8" font-weight="700">NG2</text>
+    <text x="801" y="173" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="8">1600</text>
+
+    <!-- Axis line & ticks -->
+    <line x1="40" y1="214" x2="820" y2="214" stroke="#192733" stroke-width="1.5"/>
+    <text x="40" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1260</text>
+    <text x="151" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1310</text>
+    <text x="263" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1360</text>
+    <text x="374" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1410</text>
+    <text x="486" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1460</text>
+    <text x="597" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1510</text>
+    <text x="708" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1560</text>
+    <text x="820" y="230" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9.5">1610 nm</text>
+
+    <!-- Bottom takeaway strip -->
+    <rect x="20" y="246" width="820" height="26" rx="5" fill="#f6eee1" stroke="#176579" stroke-width="1"/>
+    <text x="430" y="263" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">Non-overlapping wavelengths let GPON, XGS-PON, 25G-PON &amp; 50G-PON share the same OS2 plant via Combo PON optics or a passive CEx.</text>
+   </svg>
+   <figcaption><strong>Figure 2 — Multi-Generation PON Wavelength Coexistence Spectrum (1260–1610 nm).</strong> Upstream (US) and downstream (DS) bands remain spectrally isolated so high-demand zones can migrate from GPON to 10G, 25G, or 50G without replacing campus cabling.</figcaption>
+  </figure>
+
+  <h2>4. Core Hardware, Optical Physics &amp; Physical-Layer Craft</h2>
+  <ul>
+   <li><strong>OLT Platforms &amp; Protection:</strong> Pizza-box units to dual-redundant <strong>-48 V DC</strong> chassis supporting up to 256 PON ports. For critical security or OOB networks, use <strong>2×N PLC splitters with ITU-T Type B feeder protection</strong> (dual OLT ports over diverse feeders) to remove single-fibre failure points.</li>
+   <li><strong>PLC Splitters:</strong> Unpowered bidirectional devices (<code>1×2</code> to <code>1×64</code>; <strong>1×32</strong> enterprise sweet spot) available as pigtails, splice cassettes, or 1U panels. Each <code>1×2</code> stage halves power (<strong>3.01 dB</strong> theoretical; <strong>~3.5 dB</strong> real-world with excess loss), giving <code>1×32</code> <strong>~16.5–17.5 dB</strong> insertion loss (15.05 dB theoretical floor).</li>
+   <li><strong>Physical-Layer Craft:</strong> Specify <strong>ITU-T G.657.A1/A2</strong> bend-insensitive OS2 fibre (10 mm / 7.5 mm bend radius; <strong>G.652.D</strong> compatible) and <strong>green SC/APC (8° angled polish)</strong> connectors (typical mated loss <strong>≤ 0.25–0.30 dB</strong>; return loss <strong>≥ 60 dB</strong> / reflectance <strong>≤ -60 dB</strong>) to prevent back-reflection into OLT lasers. Never cross-mate green APC (8°) with blue UPC (flat)—it causes severe loss, high reflectance, and ferrule damage. Inspect per <strong>IEC 61300-3-35</strong> and test per <strong>ISO/IEC 14763-3</strong> (working basis).</li>
+   <li><strong>Edge ONTs:</strong> <em>In-wall/zone PoE enclosures</em> (offices, Wi-Fi APs); <em>1U 24/48-port PoE rack units</em> (admin zones); <em>industrial DIN-rail units</em> (<strong>-40 °C to +75 °C</strong>, plant rooms/gatehouses); and pluggable <em>SFP/SFP+ ONT sticks</em> (switches, cameras, APs).</li>
+  </ul>
+
+  <h2>5. Illustrative Engineering Working Example: 1×32 XGS-PON Link Budget</h2>
+  <p><em>2.0 km campus path, conservatively sized to worst-case upstream attenuation at 1270 nm (0.40 dB/km working allowance; typical OS2 G.652.D/G.657.A2 is ~0.35–0.40 dB/km at 1270 nm vs. ~0.22–0.25 dB/km at 1577 nm downstream).</em></p>
+
+  <div class="briefing-table-wrap">
+   <table class="briefing-table">
+    <thead>
+     <tr>
+      <th>Optical Component</th>
+      <th>Quantity</th>
+      <th>Working Allowance</th>
+      <th style="text-align:right">Loss (dB)</th>
+     </tr>
+    </thead>
+    <tbody>
+     <tr>
+      <td>OS2 Fibre (MDF → Zone → ONT)</td>
+      <td>2.0 km</td>
+      <td>0.40 dB/km @ 1270 nm</td>
+      <td style="text-align:right">0.80</td>
+     </tr>
+     <tr>
+      <td><code>1×32</code> PLC Splitter (unconnectorised)</td>
+      <td>1 unit</td>
+      <td>Typical worst-case</td>
+      <td style="text-align:right">17.20</td>
+     </tr>
+     <tr>
+      <td>Mated Green SC/APC Pairs</td>
+      <td>4 pairs</td>
+      <td>0.30 dB working max</td>
+      <td style="text-align:right">1.20</td>
+     </tr>
+     <tr>
+      <td>Fusion Splices</td>
+      <td>4 splices</td>
+      <td>0.10 dB working basis</td>
+      <td style="text-align:right">0.40</td>
+     </tr>
+     <tr class="is-subtotal">
+      <td>Passive Path Subtotal</td>
+      <td>—</td>
+      <td>Before reserve</td>
+      <td style="text-align:right">19.60</td>
+     </tr>
+     <tr>
+      <td>Design &amp; Maintenance Margin</td>
+      <td>Ageing / repair</td>
+      <td>Engineering reserve</td>
+      <td style="text-align:right">3.00</td>
+     </tr>
+     <tr class="is-total">
+      <td>Total Engineered Loss</td>
+      <td>—</td>
+      <td>vs. Class N1 (29 dB) / N2 (31 dB)</td>
+      <td style="text-align:right">22.60</td>
+     </tr>
+    </tbody>
+   </table>
+  </div>
+
+  <p style="font-size:13.5px;color:var(--muted)"><em>Add ~1.0–1.5 dB if inserting an external passive CEx filter; Combo PON transceivers integrate WDM internally.</em></p>
+
+  <div class="briefing-callout briefing-callout--warn">
+   <strong>ITU-T G.9807.1 Verification &amp; Receiver Overload Check:</strong>
+   <ul style="margin:8px 0 0;padding-left:18px">
+    <li><strong>Class N1 (14–29 dB):</strong> 22.60 dB leaves <strong>6.40 dB headroom</strong> — <strong>PASS</strong>.</li>
+    <li><strong>Class N2 (16–31 dB):</strong> 22.60 dB leaves <strong>8.40 dB headroom</strong> — <strong>PASS</strong>.</li>
+    <li><strong>Minimum Loss / Receiver Overload Check:</strong> Never validate minimum loss using worst-case 1270 nm figures. A best-case short drop at 1577 nm (~15.80 dB splitter + 0.40 dB connectors + 0.08 dB splices + 0.02 dB fibre ≈ <strong>16.30 dB</strong>) clears N1 (14 dB) safely but approaches the N2 floor (16 dB). Lower splits (<code>1×8</code>, <code>1×16</code>) or short N2/E1 drops require inline SC/APC attenuators to prevent receiver saturation.</li>
+   </ul>
+  </div>
+
+  <figure class="briefing-figure">
+   <svg viewBox="0 0 860 326" role="img" aria-labelledby="fig3-title fig3-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="fig3-title">Figure 3: 1x32 Passive Optical Link Budget &amp; Edge ONT Form Factors</title>
+    <desc id="fig3-desc">Stacked optical loss bar comparing 22.60 dB engineered loss against the 29 dB Class N1 ceiling (6.40 dB headroom), plus the four primary edge ONT form factors.</desc>
+    <rect x="0" y="0" width="860" height="326" rx="10" fill="#fffaf2"/>
+    <text x="20" y="28" fill="#192733" font-family="Arial,sans-serif" font-size="13" font-weight="700">1×32 XGS-PON LINK BUDGET CASCADE (CLASS N1: 29.0 dB CEILING)</text>
+
+    <!-- Budget bar background (0 to 31 dB -> x:20 to x:840 = 820px -> 26.45 px/dB) -->
+    <rect x="20" y="44" width="820" height="44" rx="6" fill="#ece5d8"/>
+    <!-- 1x32 Splitter 17.20 dB = 455px -->
+    <rect x="20" y="44" width="455" height="44" rx="6" fill="#176579"/>
+    <text x="247" y="63" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="11.5" font-weight="700">1×32 PLC Splitter (5 binary splits)</text>
+    <text x="247" y="78" text-anchor="middle" fill="#f6c477" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">17.20 dB</text>
+
+    <!-- Connectors + Splices + Fibre = 2.40 dB = 63.5px -->
+    <rect x="475" y="44" width="64" height="44" fill="#192733"/>
+    <text x="507" y="63" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">Plant</text>
+    <text x="507" y="78" text-anchor="middle" fill="#c8d6df" font-family="Arial,sans-serif" font-size="9">2.40</text>
+
+    <!-- Margin 3.00 dB = 79.4px -->
+    <rect x="539" y="44" width="79" height="44" fill="#de6046"/>
+    <text x="578" y="63" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="700">Margin</text>
+    <text x="578" y="78" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="9">3.00 dB</text>
+
+    <!-- Headroom to N1 (29.0 dB -> x=787) = 169px -->
+    <rect x="618" y="44" width="169" height="44" fill="#d9ece7" stroke="#2e8b57" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <text x="702" y="63" text-anchor="middle" fill="#1c5d3b" font-family="Arial,sans-serif" font-size="10.5" font-weight="700">N1 Headroom</text>
+    <text x="702" y="78" text-anchor="middle" fill="#1c5d3b" font-family="Arial,sans-serif" font-size="10" font-weight="700">+6.40 dB PASS</text>
+
+    <!-- Class N1 / N2 markers -->
+    <line x1="787" y1="38" x2="787" y2="96" stroke="#192733" stroke-width="2"/>
+    <text x="787" y="110" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="10" font-weight="700">N1: 29 dB</text>
+    <line x1="840" y1="38" x2="840" y2="96" stroke="#42505a" stroke-width="1.5" stroke-dasharray="3,2"/>
+    <text x="826" y="122" text-anchor="middle" fill="#42505a" font-family="Arial,sans-serif" font-size="9">N2: 31 dB</text>
+
+    <text x="20" y="110" fill="#42505a" font-family="Arial,sans-serif" font-size="10">0 dB</text>
+    <text x="539" y="110" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="10" font-weight="700">Subtotal: 19.60 dB</text>
+    <text x="618" y="124" text-anchor="middle" fill="#b03b24" font-family="Arial,sans-serif" font-size="10" font-weight="700">Engineered: 22.60 dB</text>
+
+    <!-- Divider -->
+    <line x1="20" y1="142" x2="840" y2="142" stroke="#d9d1c5" stroke-width="1"/>
+    <text x="20" y="166" fill="#192733" font-family="Arial,sans-serif" font-size="13" font-weight="700">EDGE ONT FORM FACTORS FOR DATA CENTRE CAMPUSES</text>
+
+    <!-- 4 ONT cards -->
+    <rect x="20" y="180" width="194" height="128" rx="8" fill="#fff" stroke="#176579" stroke-width="1.4"/>
+    <rect x="20" y="180" width="194" height="28" rx="8" fill="#192733"/>
+    <rect x="20" y="198" width="194" height="10" fill="#192733"/>
+    <text x="117" y="199" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="11" font-weight="700">1. In-Wall / Zone PoE</text>
+    <text x="32" y="226" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• Compact 2–4 port PoE</text>
+    <text x="32" y="244" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• SC/APC hidden drop</text>
+    <text x="32" y="262" fill="#42505a" font-family="Arial,sans-serif" font-size="10">Best for: NOC desks, admin</text>
+    <text x="32" y="276" fill="#42505a" font-family="Arial,sans-serif" font-size="10">rooms, Wi-Fi 7 APs, badges</text>
+    <rect x="32" y="286" width="84" height="14" rx="3" fill="#e6f2f4"/>
+    <text x="74" y="296" text-anchor="middle" fill="#176579" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">ZERO FLOOR IDF</text>
+
+    <rect x="228" y="180" width="194" height="128" rx="8" fill="#fff" stroke="#176579" stroke-width="1.4"/>
+    <rect x="228" y="180" width="194" height="28" rx="8" fill="#192733"/>
+    <rect x="228" y="198" width="194" height="10" fill="#192733"/>
+    <text x="325" y="199" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="11" font-weight="700">2. 1U Rack-Mount PoE</text>
+    <text x="240" y="226" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• 24–48 port PoE+ / PoE++</text>
+    <text x="240" y="244" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• Single-U compact footprint</text>
+    <text x="240" y="262" fill="#42505a" font-family="Arial,sans-serif" font-size="10">Best for: High-density offices,</text>
+    <text x="240" y="276" fill="#42505a" font-family="Arial,sans-serif" font-size="10">staging rooms &amp; security hubs</text>
+    <rect x="240" y="286" width="96" height="14" rx="3" fill="#e6f2f4"/>
+    <text x="288" y="296" text-anchor="middle" fill="#176579" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">CENTRAL POLICY</text>
+
+    <rect x="436" y="180" width="194" height="128" rx="8" fill="#fff" stroke="#176579" stroke-width="1.4"/>
+    <rect x="436" y="180" width="194" height="28" rx="8" fill="#192733"/>
+    <rect x="436" y="198" width="194" height="10" fill="#192733"/>
+    <text x="533" y="199" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="11" font-weight="700">3. Industrial / Outdoor</text>
+    <text x="448" y="226" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• Hardened -40 °C to +75 °C</text>
+    <text x="448" y="244" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• DIN-rail / IP67 enclosures</text>
+    <text x="448" y="262" fill="#42505a" font-family="Arial,sans-serif" font-size="10">Best for: Chiller yards, HV</text>
+    <text x="448" y="276" fill="#42505a" font-family="Arial,sans-serif" font-size="10">substations, gates &amp; CCTV</text>
+    <rect x="448" y="286" width="108" height="14" rx="3" fill="#fdf4f1"/>
+    <text x="502" y="296" text-anchor="middle" fill="#b03b24" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">EMI-IMMUNE OS2</text>
+
+    <rect x="644" y="180" width="196" height="128" rx="8" fill="#fff" stroke="#176579" stroke-width="1.4"/>
+    <rect x="644" y="180" width="196" height="28" rx="8" fill="#192733"/>
+    <rect x="644" y="198" width="196" height="10" fill="#192733"/>
+    <text x="742" y="199" text-anchor="middle" fill="#fffaf2" font-family="Arial,sans-serif" font-size="11" font-weight="700">4. SFP / SFP+ ONT Stick</text>
+    <text x="656" y="226" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• Pluggable SC/APC module</text>
+    <text x="656" y="244" fill="#192733" font-family="Arial,sans-serif" font-size="10.5">• Powered by host device</text>
+    <text x="656" y="262" fill="#42505a" font-family="Arial,sans-serif" font-size="10">Best for: OOB switches, IP</text>
+    <text x="656" y="276" fill="#42505a" font-family="Arial,sans-serif" font-size="10">cameras, BMS &amp; outdoor APs</text>
+    <rect x="656" y="286" width="102" height="14" rx="3" fill="#f6eee1"/>
+    <text x="707" y="296" text-anchor="middle" fill="#192733" font-family="Arial,sans-serif" font-size="8.5" font-weight="700">DIRECT UPLINK</text>
+   </svg>
+   <figcaption><strong>Figure 3 — 1×32 XGS-PON Link Budget Cascade &amp; Edge ONT Form Factors.</strong> Top: 22.60 dB engineered total clears ITU-T G.9807.1 Class N1 (29 dB) with 6.40 dB headroom. Bottom: edge ONT form factors tailored to campus zones.</figcaption>
+  </figure>
+
+  <h2>6. Working Basis &amp; Standards References</h2>
+  <p>All standards and budgets are cited strictly as <strong>working-basis references</strong>, not claims of formal certification; site designs must be verified against transceiver datasheets, site RAMS, and commissioning test records.</p>
+  <ul class="briefing-refs">
+   <li><strong>ITU-T G.984</strong> — Gigabit-capable PON (GPON)</li>
+   <li><strong>ITU-T G.9807.1</strong> — 10G Symmetrical PON (XGS-PON)</li>
+   <li><strong>ITU-T G.989</strong> — 40G TWDM-PON (NG-PON2)</li>
+   <li><strong>25GS-PON MSA</strong> — Spec v4 (June 2026)</li>
+   <li><strong>ITU-T G.9804.1/.2/.3</strong> — Higher Speed 50G-PON</li>
+   <li><strong>ITU-T G.652.D &amp; G.657.A1/A2</strong> — OS2 &amp; Bend-Insensitive Fibre</li>
+   <li><strong>ISO/IEC 11801</strong> — Generic Structured Cabling</li>
+   <li><strong>ISO/IEC 14763-3 &amp; IEC 61300-3-35</strong> — Fibre Testing &amp; End-Face Inspection</li>
+  </ul>
+
+  <div class="briefing-actions no-print" style="margin-top:24px;margin-bottom:0;padding-top:20px;padding-bottom:0;border-bottom:0;border-top:1px solid rgba(25,39,51,.12)">
+   <a class="tk-btn tk-btn--teal tk-btn--sm" href="passive-optical-lan-pon-data-centre-campuses.pdf" download>Download PDF Attachment ↓</a>
+   <a class="tk-btn tk-btn--ink tk-btn--sm" href="/forum/viewforum.php?f=7">Join the Discussion in Cables &amp; Wires ↗</a>
+   <a class="tk-btn tk-btn--ghost tk-btn--sm" href="../index.html#knowledge-base">Explore Knowledge Base</a>
+  </div>
+ </article>
+</main>
+
+<footer class="company-footer">© 2026 TACHOS LTD · Company no. 17459934 · Contact: <a href="mailto:info@tachos.co.uk">info@tachos.co.uk</a></footer>
+</body>
+</html>
