@@ -15,9 +15,11 @@
 - [4 · Network Implementation](https://tachos.co.uk/network.html): Topology and addressing baselines, authorised maintenance windows, pre-checks, documented rollback triggers, and Ethernet validation informed by IEEE 802.3.
 - [5 · Documentation & Handover](https://tachos.co.uk/documentation.html): Continuous as-built capture, test-evidence compilation, snag closeout, O&M transfer, and formal client acceptance sign-off.
 
-## Technical Knowledge Base & Community
+## Technical Knowledge Base, Briefings & Community
 
 - [Homepage Knowledge Base & Assistant](https://tachos.co.uk/#knowledge-base): Engineer-verified and AI-drafted (pending review) guides with grounded Q&A and citations.
+- [Technical Briefings Archive](https://tachos.co.uk/briefings/): Peer-edited UK engineering papers and data-centre infrastructure developments with downloadable PDFs.
+- [Passive Optical Networks (PON) & Passive Optical LAN (POL) for Modern Data Centre Campuses](https://tachos.co.uk/briefings/passive-optical-lan-pon-data-centre-campuses.html) ([PDF](https://tachos.co.uk/briefings/passive-optical-lan-pon-data-centre-campuses.pdf)): Symmetrical 10G XGS-PON, 25G-PON, and 50G-PON wavelength coexistence, worked 1×32 optical link budget, SC/APC craft, and campus vs. compute-fabric architectural boundaries.
 - [Technical Community Forum](https://tachos.co.uk/forum/): Practical discussions on data centres, optical fibre, structured cabling, rack deployments, and network commissioning.
 
 ## Technical Specialist AI Agents

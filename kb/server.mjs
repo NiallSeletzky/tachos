@@ -20,6 +20,7 @@ import {
   formatSpecialistForumPost
 } from './agents/specialists.mjs';
 import { runSpecialistFleet, resolveSpecialistCredentials } from './agents/specialist-fleet.mjs';
+import { NEWS_WIRE_SPECIALIST } from './agents/newsroom.mjs';
 import { renderOperatorConsoleHtml } from './admin-ui.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1499,11 +1500,28 @@ export function createTachosKbServer(options = {}) {
 
         const body = await readJsonBody(req);
         try {
+          const requestedBoardId = String(body.boardId ?? forumBridge.aiBoardId ?? '').trim();
+          const requestedSpecId = typeof body.specialist === 'string' ? body.specialist.trim() : '';
+          const boardToSpecialist = {
+            '6': 'rack-thermal',
+            '7': 'fibre-expert',
+            '8': 'cisco-generalist',
+            '9': 'doc-handover',
+            '10': 'delivery-handover'
+          };
+          const resolvedSpec =
+            (requestedSpecId && requestedSpecId !== 'auto' ? getSpecialist(requestedSpecId) : null) ||
+            (boardToSpecialist[requestedBoardId] ? getSpecialist(boardToSpecialist[requestedBoardId]) : null) ||
+            (requestedBoardId === '11' ? NEWS_WIRE_SPECIALIST : null);
+          const topicCreds = resolvedSpec ? resolveSpecialistCredentials(resolvedSpec, env) : { botUsername: '', botPassword: '' };
+
           const created = await forumBridge.createTopic({
             boardId: body.boardId ?? '',
             subject: body.subject ?? '',
             message: body.message ?? '',
-            authorName: body.authorName ?? ''
+            authorName: body.authorName ?? '',
+            botUsername: topicCreds.botUsername || '',
+            botPassword: topicCreds.botPassword || ''
           });
 
           let specialistReply = null;
