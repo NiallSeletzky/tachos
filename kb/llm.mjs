@@ -898,68 +898,86 @@ export async function draftKbArticle({
   env = process.env,
   fetchImpl = globalThis.fetch
 }) {
+  const {
+    sanitizePlainText,
+    normalizeArticle,
+    hasDegradedBoilerplate
+  } = await import('./sanitize.mjs');
+
   const config = resolveProviderConfig(env);
-  const cleanTitle = String(topicTitle || 'Data-Centre Engineering Field Note').trim();
-  const cleanSummary = truncate(topicSummary || sourceExcerpt || cleanTitle, 260);
+  const cleanTitle = sanitizePlainText(topicTitle || 'Data-Centre Engineering Field Note', 180) || 'Data-Centre Engineering Field Note';
+  const cleanExcerpt = sanitizePlainText(sourceExcerpt || topicSummary || cleanTitle, 1200);
+  const cleanSummary = sanitizePlainText(topicSummary || cleanExcerpt || cleanTitle, 240);
+
+  if (hasDegradedBoilerplate(cleanExcerpt) && hasDegradedBoilerplate(cleanSummary)) {
+    return null;
+  }
 
   if (!config.isMock) {
     try {
       const prompt = [
         'Draft a concise UK B2B data-centre engineering Knowledge Base article in JSON with keys:',
-        'title (string), summary (string, max 240 chars), standards (array of 2-4 reference strings), deliverables (array of 3-4 strings), checklist (array of 4-6 practical items), body (markdown string).',
-        'Do NOT claim standards compliance or certifications. Frame all guidance as working-basis engineering notes pending TACHOS engineer review.',
+        'title (string), summary (string, max 240 chars, plain text — NO HTML tags or BBCode), standards (array of 2-4 concise reference strings), deliverables (array of 3-4 strings), checklist (array of 4-6 practical items), body (clean markdown string with ## headings separated by blank lines).',
+        'Do NOT claim standards compliance or certifications. Frame all guidance as working-basis engineering notes pending TACHOS engineer review. NEVER write "No coverage in TACHOS sources".',
         '',
         `Source Title: ${cleanTitle}`,
         `Work Area: ${workAreaLabel}`,
         `Source URL: ${sourceUrl || 'N/A'}`,
-        `Source Excerpt: ${truncate(sourceExcerpt || topicSummary, 900)}`
+        `Source Excerpt: ${truncate(cleanExcerpt, 1000)}`
       ].join('\n');
 
-      const raw = await callConfiguredLlm({
-        config,
+      const llmRes = await callLlmWithFailover({
+        tier: 'standard',
         systemPrompt: `${SYSTEM_PROMPT}\nRespond with strict JSON only (no markdown code fences).`,
         userPrompt: prompt,
-        fetchImpl
+        env,
+        fetchImpl,
+        maxTokens: 900
       });
-      const stripped = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-      const parsed = JSON.parse(stripped);
-      if (parsed && typeof parsed.title === 'string' && typeof parsed.body === 'string') {
-        const bodyWithBasis = parsed.body.includes('Working basis')
-          ? parsed.body
-          : `${parsed.body.trim()}\n\n## Working Basis\n${WORKING_BASIS_NOTICE}`;
-        return {
-          slug,
-          title: parsed.title.trim(),
-          workArea,
-          workAreaLabel,
-          status: 'ai_drafted',
-          summary: truncate(parsed.summary || cleanSummary, 260),
-          standards: Array.isArray(parsed.standards) && parsed.standards.length > 0
-            ? parsed.standards.map(String)
-            : ['Approved client designs, site specifications, and manufacturer instructions'],
-          deliverables: Array.isArray(parsed.deliverables) && parsed.deliverables.length > 0
-            ? parsed.deliverables.map(String)
-            : ['Site readiness and review record', 'Updated as-built and exception log'],
-          checklist: Array.isArray(parsed.checklist) && parsed.checklist.length > 0
-            ? parsed.checklist.map(String)
-            : ['Review applicability against approved client design and site specification.'],
-          body: bodyWithBasis,
-          sourceUrl,
-          sourceForumTopicId
-        };
+      if (llmRes.text) {
+        const stripped = llmRes.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(stripped);
+        if (parsed && typeof parsed.title === 'string' && typeof parsed.body === 'string') {
+          if (hasDegradedBoilerplate(`${parsed.summary || ''}\n${parsed.body || ''}`)) {
+            return null;
+          }
+          const bodyWithBasis = parsed.body.includes('Working basis')
+            ? parsed.body
+            : `${parsed.body.trim()}\n\n## Working Basis\n\n${WORKING_BASIS_NOTICE}`;
+          return normalizeArticle({
+            slug,
+            title: parsed.title.trim(),
+            workArea,
+            workAreaLabel,
+            status: 'ai_drafted',
+            summary: parsed.summary || cleanSummary,
+            standards: Array.isArray(parsed.standards) && parsed.standards.length > 0
+              ? parsed.standards.map(String)
+              : ['Approved client designs, site specifications, and manufacturer instructions'],
+            deliverables: Array.isArray(parsed.deliverables) && parsed.deliverables.length > 0
+              ? parsed.deliverables.map(String)
+              : ['Site readiness and review record', 'Updated as-built and exception log'],
+            checklist: Array.isArray(parsed.checklist) && parsed.checklist.length > 0
+              ? parsed.checklist.map(String)
+              : ['Review applicability against approved client design and site specification.'],
+            body: bodyWithBasis,
+            sourceUrl,
+            sourceForumTopicId
+          });
+        }
       }
     } catch {
-      // Fall back to deterministic structured draft.
+      // Fall back to deterministic structured draft when clean source context is available.
     }
   }
 
-  return {
+  return normalizeArticle({
     slug,
     title: cleanTitle,
     workArea,
     workAreaLabel,
     status: 'ai_drafted',
-    summary: `AI-drafted engineering summary (pending TACHOS engineer review): ${cleanSummary}`,
+    summary: cleanSummary,
     standards: [
       'Approved client requirements, designs, and site method statements',
       'Equipment-manufacturer installation and testing instructions',
@@ -977,22 +995,22 @@ export async function draftKbArticle({
       'Verify test evidence and as-built updates prior to handover closeout.'
     ],
     body: [
-      '## AI-Drafted Technical Summary (Pending Engineer Verification)',
+      '## Technical Summary',
       cleanSummary,
       '',
       '## Source Context',
-      sourceExcerpt ? truncate(sourceExcerpt, 800) : cleanSummary,
-      sourceUrl ? `\nReference link: ${sourceUrl}` : '',
+      truncate(cleanExcerpt, 800),
+      sourceUrl ? `Reference link: ${sourceUrl}` : null,
       '',
       '## Engineering Review Prompt',
       'Before treating this note as project guidance, a TACHOS engineer should verify site applicability, link budgets/load tolerances, and client acceptance criteria.',
       '',
       '## Working Basis',
       WORKING_BASIS_NOTICE
-    ].filter(Boolean).join('\n'),
+    ].filter((line) => line !== null).join('\n'),
     sourceUrl,
     sourceForumTopicId
-  };
+  });
 }
 
 const NEWSROOM_SYSTEM_PROMPT = [

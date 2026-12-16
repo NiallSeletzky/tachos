@@ -8,6 +8,7 @@
 import { answerQuestion, TACHOS_DISCLAIMER } from '../llm.mjs';
 import { researchWeb } from '../research/web-researcher.mjs';
 import { parseFeedXml } from './dc-feeds.mjs';
+import { matchesKeyword, stripHtmlSafe } from '../sanitize.mjs';
 
 export const SPECIALIST_ROSTER = Object.freeze([
   {
@@ -78,12 +79,12 @@ export const SPECIALIST_ROSTER = Object.freeze([
     ],
     mentionPattern: /\b(?:@?nvidianet_ai|nvidia\s*(?:networking|network|fabric|expert|specialist|bot|ai)|spectrum-?x\s*expert|infiniband\s*expert)\b/i,
     keywords: [
-      'nvidia', 'spectrum-x', 'spectrum-x800', 'spectrum', 'sn5600', 'sn5400', 'sn6800',
-      'quantum-2', 'quantum-x800', 'quantum-x', 'q3400', 'q3200', 'infiniband', 'ndr', 'xdr', 'hdr',
+      'nvidia', 'spectrum-x', 'spectrum-x800', 'sn5600', 'sn5400', 'sn6800',
+      'quantum-2', 'quantum-x800', 'quantum-x', 'q3400', 'q3200', 'infiniband', 'xdr',
       'mellanox', 'connectx', 'connectx-7', 'connectx-8', 'supernic', 'bluefield', 'bluefield-3', 'bluefield-4', 'dpu',
       'roce', 'rocev2', 'rdma', 'pfc', 'ecn', 'dcqcn', 'adaptive routing', 'multiplane', 'rail-optimised', 'rail-optimized',
       'nccl', 'nvlink', 'nvswitch', 'gb200', 'gb300', 'nvl72', 'hgx', 'dgx', 'cumulus', 'doca', 'linkx', 'ufm', 'sharp',
-      'gpu cluster', 'ai fabric', 'east-west', 'network operator', 'minerva'
+      'gpu cluster', 'ai fabric', 'east-west'
     ],
     feeds: [
       { id: 'nvidia-dev', name: 'NVIDIA Technical Blog', url: 'https://developer.nvidia.com/blog/feed/' },
@@ -334,8 +335,7 @@ export function routeQuestionToSpecialist(question, { workArea = '', preferredSp
     let score = 0;
     const matchedKeywords = [];
     for (const kw of s.keywords) {
-      if (lower.includes(kw)) {
-        // Multi-word or vendor-specific phrases get higher weight
+      if (matchesKeyword(lower, kw)) {
         const weight = kw.includes(' ') || kw.includes('-') || kw.length >= 7 ? 3 : 2;
         score += weight;
         matchedKeywords.push(kw);
@@ -377,11 +377,15 @@ function scoreItemForSpecialist(item, specialist) {
   let score = 0;
   const matched = [];
   for (const kw of specialist.keywords) {
-    if (hay.includes(kw)) {
+    if (matchesKeyword(hay, kw)) {
       const weight = kw.includes(' ') || kw.includes('-') || kw.length >= 7 ? 3 : 2;
       score += weight;
       matched.push(kw);
     }
+  }
+  // Prevent generic consumer/retail NVIDIA blogs matching bare 'nvidia' without networking/fabric terms
+  if (specialist.id === 'nvidia-networking' && matched.length === 1 && matched[0] === 'nvidia') {
+    score = 0;
   }
   return {
     ...item,
@@ -445,9 +449,9 @@ export async function fetchSpecialistDevelopments(
         const url = hit.url || `https://news.ycombinator.com/item?id=${hit.objectID}`;
         items.push({
           source: 'Hacker News',
-          title: String(hit.title).trim(),
+          title: stripHtmlSafe(String(hit.title)).trim(),
           url,
-          summary: String(hit.story_text || hit.title).replace(/<[^>]+>/g, ' ').trim().slice(0, 360),
+          summary: stripHtmlSafe(String(hit.story_text || hit.title)).slice(0, 360),
           publishedAt: hit.created_at || null
         });
       }

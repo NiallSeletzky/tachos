@@ -3,6 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  normalizeArticle,
+  sanitizePlainText,
+  hasDegradedBoilerplate,
+  isLowValueForumStub,
+  isSponsoredOrOffTopicNoise
+} from './sanitize.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -501,7 +508,7 @@ function scoreTextMatch(tokens, fullQueryLower, fields) {
 
 function mapArticleRow(row) {
   if (!row) return null;
-  return {
+  return normalizeArticle({
     slug: row.slug,
     title: row.title,
     workArea: row.work_area,
@@ -518,7 +525,7 @@ function mapArticleRow(row) {
     verifiedAt: row.verified_at ?? null,
     verificationNotes: row.verification_notes ?? null,
     updatedAt: row.updated_at
-  };
+  });
 }
 
 function mapBoardRow(row) {
@@ -654,6 +661,9 @@ export class TachosKbStore {
     this._initSchema();
     if (options.seed !== false) {
       this._seedDefaultArticles();
+    }
+    if (options.autoHygiene !== false && process.env.TACHOS_AUTO_HYGIENE !== '0') {
+      this._runStartupHygieneOnce('kb_hygiene_v1');
     }
   }
 
@@ -867,6 +877,12 @@ export class TachosKbStore {
         value_json TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS kb_migrations (
+        name TEXT PRIMARY KEY,
+        applied_at TEXT NOT NULL,
+        summary_json TEXT NOT NULL DEFAULT '{}'
+      );
     `);
 
     try {
@@ -970,7 +986,21 @@ export class TachosKbStore {
     }
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = this.db
-      .prepare(`SELECT * FROM articles ${whereSql} ORDER BY CASE status WHEN 'engineer_verified' THEN 0 ELSE 1 END, updated_at DESC, slug ASC`)
+      .prepare(`
+        SELECT * FROM articles ${whereSql}
+        ORDER BY
+          CASE status WHEN 'engineer_verified' THEN 0 ELSE 1 END,
+          CASE work_area
+            WHEN 'project-delivery' THEN 1
+            WHEN 'rack-stack' THEN 2
+            WHEN 'cabling' THEN 3
+            WHEN 'network' THEN 4
+            WHEN 'documentation' THEN 5
+            ELSE 9
+          END,
+          updated_at DESC,
+          slug ASC
+      `)
       .all(...params);
 
     let articles = rows.map(mapArticleRow);
@@ -1011,7 +1041,8 @@ export class TachosKbStore {
     return mapArticleRow(row);
   }
 
-  upsertArticle(input, { allowDowngradeVerified = false } = {}) {
+  upsertArticle(rawInput, { allowDowngradeVerified = false } = {}) {
+    const input = normalizeArticle(rawInput);
     const now = new Date().toISOString();
     const existing = this.getArticleBySlug(input.slug);
     if (existing && existing.status === 'engineer_verified' && input.status === 'ai_drafted' && !allowDowngradeVerified) {
@@ -1961,10 +1992,10 @@ export class TachosKbStore {
       cleanCategory,
       String(specialistId || 'news-wire'),
       String(authorName || 'News_Bot').slice(0, 80),
-      String(title || 'Industry Update').slice(0, 220),
-      String(summary || '').slice(0, 500),
+      sanitizePlainText(String(title || 'Industry Update'), 220) || 'Industry Update',
+      sanitizePlainText(String(summary || ''), 500),
       String(body || '').slice(0, 12000),
-      String(sourceName || '').slice(0, 120),
+      sanitizePlainText(String(sourceName || ''), 120),
       cleanUrl,
       urlHash,
       String(boardId || ''),
@@ -1988,10 +2019,10 @@ export class TachosKbStore {
       category: row.category,
       specialistId: row.specialist_id,
       authorName: row.author_name,
-      title: row.title,
-      summary: row.summary,
+      title: sanitizePlainText(row.title || '', 220),
+      summary: sanitizePlainText(row.summary || '', 500),
       body: row.body,
-      sourceName: row.source_name,
+      sourceName: sanitizePlainText(row.source_name || '', 120),
       sourceUrl: row.source_url,
       boardId: row.board_id,
       topicId: row.topic_id,
@@ -2131,6 +2162,7 @@ export class TachosKbStore {
     const rows = this.db.prepare('SELECT key, value_json FROM bot_controls').all();
     const out = { ...defaults };
     for (const row of rows) {
+      if (!Object.prototype.hasOwnProperty.call(defaults, row.key)) continue;
       out[row.key] = safeJsonParse(row.value_json, out[row.key]);
     }
     return out;
@@ -2168,6 +2200,205 @@ export class TachosKbStore {
       upsert.run(key, JSON.stringify(val), now);
     }
     return this.getBotControls();
+  }
+
+  /**
+   * Atomic, idempotent Knowledge Base hygiene & consolidation routine.
+   * Hard invariants:
+   * - NEVER modifies or deletes any engineer_verified row.
+   * - NEVER deletes protected SEED_ARTICLES checklists.
+   * - Purges polluted forum-* bot mirrors, low-value stubs, synthetic live_* rows,
+   *   off-topic/sponsored noise, v1 "No coverage" boilerplate drafts, and duplicates.
+   * - Sanitizes any remaining ai_drafted rows in place.
+   */
+  runArticleHygiene({ dryRun = false } = {}) {
+    const protectedSlugs = new Set(SEED_ARTICLES.map((a) => a.slug));
+    const allRows = this.db.prepare('SELECT * FROM articles ORDER BY updated_at DESC, slug ASC').all();
+    const newsUrls = new Set(
+      this.db
+        .prepare("SELECT source_url FROM news_wire WHERE source_url != ''")
+        .all()
+        .map((r) => String(r.source_url || '').toLowerCase())
+    );
+
+    const BOT_MIRROR_TITLE_RE =
+      /^\[(?:Fibre Expert|NVIDIA Networking|Cisco Generalist|Rack & Cooling|Project Delivery|Docs & Handover|Industry News|News)\]/i;
+    const BOT_BANNER_RE =
+      /\[(?:FibreOptics_AI|NvidiaNet_AI|CiscoOps_AI|RackThermal_AI|DeliveryQA_AI|NewsWire_AI|Doc_Bot|TachosAI)\s*[—–-]|(?:Net_Bot|Cable_Bot|Rack_Bot|PM_Bot|Doc_Bot|News_Bot):/i;
+    const GENERIC_FALLBACK_SUMMARY_RE = /^AI-drafted engineering summary\s*\([^)]*\):/i;
+
+    const purged = [];
+    const sanitized = [];
+    const seenSourceUrls = new Set();
+    const seenNormalizedTitles = new Set();
+
+    // Register protected & verified rows first so duplicates referencing the same topic/URL get purged
+    for (const row of allRows) {
+      if (row.status === 'engineer_verified' || protectedSlugs.has(row.slug)) {
+        if (row.source_url) seenSourceUrls.add(String(row.source_url).toLowerCase());
+        const normTitle = sanitizePlainText(row.title || '').toLowerCase();
+        if (normTitle) seenNormalizedTitles.add(normTitle);
+      }
+    }
+
+    const toDeleteSlugs = [];
+    const toUpdateRows = [];
+
+    for (const row of allRows) {
+      if (row.status === 'engineer_verified') continue;
+      if (protectedSlugs.has(row.slug)) continue;
+
+      const rawTitle = String(row.title || '');
+      const rawSummary = String(row.summary || '');
+      const rawBody = String(row.body || '');
+      const rawSourceUrl = String(row.source_url || '');
+      const rawTopicId = String(row.source_forum_topic_id || '');
+      const isForumDraft = row.slug.startsWith('forum-');
+
+      let purgeReason = null;
+
+      if (rawTopicId.startsWith('live_') || /t=live_/i.test(rawSourceUrl)) {
+        purgeReason = 'synthetic_live_topic_id';
+      } else if (isForumDraft && (BOT_MIRROR_TITLE_RE.test(rawTitle) || BOT_BANNER_RE.test(rawSummary) || BOT_BANNER_RE.test(rawBody))) {
+        purgeReason = 'duplicate_bot_forum_mirror';
+      } else if (isSponsoredOrOffTopicNoise({ title: rawTitle, summary: rawSummary, url: rawSourceUrl })) {
+        purgeReason = 'sponsored_or_off_topic';
+      } else if (hasDegradedBoilerplate(`${rawSummary}\n${rawBody}`)) {
+        purgeReason = 'degraded_no_coverage_boilerplate';
+      } else if (rawSourceUrl && newsUrls.has(rawSourceUrl.toLowerCase())) {
+        purgeReason = 'duplicate_in_news_wire';
+      } else if (isForumDraft) {
+        const bodyWithoutBoilerplate = rawBody
+          .replace(/##\s*Engineering Review Prompt[\s\S]*$/i, '')
+          .replace(/##\s*Working Basis[\s\S]*$/i, '')
+          .replace(/##\s*AI-Drafted Technical Summary[^\n]*/gi, '')
+          .replace(/##\s*Source Context/gi, '');
+        if (isLowValueForumStub(rawTitle, bodyWithoutBoilerplate)) {
+          purgeReason = 'low_value_forum_stub';
+        }
+      }
+
+      if (!purgeReason && GENERIC_FALLBACK_SUMMARY_RE.test(rawSummary) && /etisalat|iraqi telco|iq group/i.test(`${rawTitle} ${rawSummary}`)) {
+        purgeReason = 'corporate_ma_news_in_kb';
+      }
+
+      const norm = normalizeArticle({
+        slug: row.slug,
+        title: rawTitle,
+        workArea: row.work_area,
+        workAreaLabel: row.work_area_label,
+        status: row.status,
+        summary: rawSummary,
+        standards: safeJsonParse(row.standards_json, []),
+        deliverables: safeJsonParse(row.deliverables_json, []),
+        checklist: safeJsonParse(row.checklist_json, []),
+        body: rawBody
+      });
+
+      const normTitleKey = norm.title.toLowerCase();
+      const lowerUrl = rawSourceUrl.toLowerCase();
+
+      if (!purgeReason) {
+        if ((lowerUrl && seenSourceUrls.has(lowerUrl)) || (normTitleKey && seenNormalizedTitles.has(normTitleKey))) {
+          purgeReason = 'duplicate_article';
+        }
+      }
+
+      if (purgeReason) {
+        purged.push({ slug: row.slug, reason: purgeReason });
+        toDeleteSlugs.push(row.slug);
+        continue;
+      }
+
+      if (lowerUrl) seenSourceUrls.add(lowerUrl);
+      if (normTitleKey) seenNormalizedTitles.add(normTitleKey);
+
+      const changed =
+        norm.title !== rawTitle ||
+        norm.summary !== rawSummary ||
+        norm.body !== rawBody ||
+        JSON.stringify(norm.standards) !== row.standards_json ||
+        JSON.stringify(norm.deliverables) !== row.deliverables_json ||
+        JSON.stringify(norm.checklist) !== row.checklist_json;
+
+      if (changed) {
+        sanitized.push(row.slug);
+        toUpdateRows.push(norm);
+      }
+    }
+
+    const orphanTopicsCount = Number(
+      this.db.prepare("SELECT COUNT(*) AS cnt FROM forum_topics WHERE id LIKE 'live_%'").get()?.cnt ?? 0
+    );
+    const orphanPostsCount = Number(
+      this.db.prepare("SELECT COUNT(*) AS cnt FROM forum_posts WHERE id LIKE 'live_%' OR topic_id LIKE 'live_%'").get()?.cnt ?? 0
+    );
+
+    if (!dryRun && (toDeleteSlugs.length > 0 || toUpdateRows.length > 0 || orphanTopicsCount > 0 || orphanPostsCount > 0)) {
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        const delArt = this.db.prepare("DELETE FROM articles WHERE slug = ? AND status = 'ai_drafted'");
+        for (const slug of toDeleteSlugs) {
+          delArt.run(slug);
+        }
+        const updArt = this.db.prepare(`
+          UPDATE articles
+          SET title = ?, summary = ?, standards_json = ?, deliverables_json = ?, checklist_json = ?, body = ?
+          WHERE slug = ? AND status = 'ai_drafted'
+        `);
+        for (const norm of toUpdateRows) {
+          updArt.run(
+            norm.title,
+            norm.summary,
+            JSON.stringify(norm.standards),
+            JSON.stringify(norm.deliverables),
+            JSON.stringify(norm.checklist),
+            norm.body,
+            norm.slug
+          );
+        }
+        if (orphanPostsCount > 0) {
+          this.db.prepare("DELETE FROM forum_posts WHERE id LIKE 'live_%' OR topic_id LIKE 'live_%'").run();
+        }
+        if (orphanTopicsCount > 0) {
+          this.db.prepare("DELETE FROM forum_topics WHERE id LIKE 'live_%'").run();
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure.
+        }
+        throw err;
+      }
+    }
+
+    const remainingArticles = Number(this.db.prepare('SELECT COUNT(*) AS cnt FROM articles').get()?.cnt ?? 0);
+    return {
+      dryRun: Boolean(dryRun),
+      inspected: allRows.length,
+      purgedCount: purged.length,
+      purged,
+      sanitizedCount: sanitized.length,
+      sanitizedSlugs: sanitized,
+      removedForumTopics: orphanTopicsCount,
+      removedForumPosts: orphanPostsCount,
+      remainingArticles
+    };
+  }
+
+  _runStartupHygieneOnce(migrationName = 'kb_hygiene_v1') {
+    const existing = this.db
+      .prepare('SELECT name FROM kb_migrations WHERE name = ? LIMIT 1')
+      .get(migrationName);
+    if (existing) return null;
+    const report = this.runArticleHygiene({ dryRun: false });
+    this.db.prepare(`
+      INSERT OR IGNORE INTO kb_migrations (name, applied_at, summary_json)
+      VALUES (?, ?, ?)
+    `).run(migrationName, new Date().toISOString(), JSON.stringify(report));
+    return report;
   }
 
   close() {

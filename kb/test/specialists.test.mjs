@@ -270,6 +270,7 @@ test('Specialist AI Fleet answers unanswered phpBB questions, posts internet dev
     botPassword: 'test-password',
     liveEnabled: true,
     webSearch: false,
+    draftKb: true,
     forumClientFactory: () =>
       createPhpbbClient({
         forumBaseUrl: stubForumUrl,
