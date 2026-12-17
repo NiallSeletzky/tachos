@@ -33,4 +33,4 @@ systemctl daemon-reload
 echo ""
 echo "Installed cleanly. When DNS + HostArmada Imunify360 whitelist + .env files are ready, enable with:"
 echo "  sudo systemctl enable --now caddy tachos-kb.service codey-engine.service"
-echo "  sudo systemctl enable --now tachos-specialists-answer.timer tachos-specialists-dev.timer tachos-news-wire.timer tachos-cross-reply.timer tachos-weekly-digest.timer tachos-curator.timer codey-phpbb-fleet.timer codey-visitors.timer codey-tavern-tick.timer ai-sqlite-backup.timer ai-watchdog.timer"
+echo "  sudo systemctl enable --now tachos-specialists-answer.timer tachos-specialists-dev.timer tachos-news-wire.timer tachos-cross-reply.timer tachos-weekly-digest.timer tachos-curator.timer tachos-linkedin.timer codey-phpbb-fleet.timer codey-visitors.timer codey-tavern-tick.timer ai-sqlite-backup.timer ai-watchdog.timer"

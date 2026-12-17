@@ -22,6 +22,16 @@ import {
 import { runSpecialistFleet, resolveSpecialistCredentials } from './agents/specialist-fleet.mjs';
 import { NEWS_WIRE_SPECIALIST } from './agents/newsroom.mjs';
 import { renderOperatorConsoleHtml } from './admin-ui.mjs';
+import {
+  resolveLinkedInConfig,
+  buildLinkedInAuthUrl,
+  exchangeLinkedInCode,
+  summarizeTokenHealth
+} from './linkedin-client.mjs';
+import {
+  runLinkedInPublisher,
+  publishQueuedLinkedInPost
+} from './agents/linkedin-publisher.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -586,6 +596,43 @@ export function createTachosKbServer(options = {}) {
     fetchImpl
   });
 
+  const linkedinOAuthStates = new Map();
+  function escapeHtmlSafe(raw = '') {
+    return String(raw || '').replace(/[&<>"']/g, (ch) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+  }
+  function createLinkedInOAuthState() {
+    const now = Date.now();
+    for (const [k, exp] of linkedinOAuthStates.entries()) {
+      if (now >= exp) linkedinOAuthStates.delete(k);
+    }
+    if (linkedinOAuthStates.size > 50) {
+      const oldest = linkedinOAuthStates.keys().next().value;
+      if (oldest) linkedinOAuthStates.delete(oldest);
+    }
+    const state = crypto.randomBytes(24).toString('hex');
+    linkedinOAuthStates.set(state, now + 10 * 60_000);
+    return state;
+  }
+  function consumeLinkedInOAuthState(state) {
+    if (!state || typeof state !== 'string') return false;
+    const exp = linkedinOAuthStates.get(state);
+    linkedinOAuthStates.delete(state);
+    return Boolean(exp && Date.now() < exp);
+  }
+  function getLinkedInStatus() {
+    const cfg = resolveLinkedInConfig(env, { basePath });
+    const storedToken = store.getLinkedInToken(cfg.orgId);
+    const health = summarizeTokenHealth(storedToken, cfg);
+    const posts = store.listLinkedInPosts({ status: 'all', limit: 100 });
+    const counts = { total: posts.length, draft: 0, approved: 0, published: 0, failed: 0, discarded: 0 };
+    for (const p of posts) {
+      if (Object.prototype.hasOwnProperty.call(counts, p.status)) counts[p.status] += 1;
+    }
+    return { ...health, queueCounts: counts };
+  }
+
   function tryServeStatic(routePath, res) {
     if (!fs.existsSync(publicDir)) return false;
     const rel = routePath === '/' ? 'index.html' : routePath.replace(/^\/+/, '');
@@ -790,7 +837,9 @@ export function createTachosKbServer(options = {}) {
           controls: store.getBotControls(),
           budget: store.getMonthlyAiSpend(),
           newsItems: store.listNewsWireItems({ status: 'all', limit: 30 }),
-          pendingArticles: store.listArticles({ status: 'ai_drafted', limit: 30 })
+          pendingArticles: store.listArticles({ status: 'ai_drafted', limit: 30 }),
+          linkedinStatus: getLinkedInStatus(),
+          linkedinPosts: store.listLinkedInPosts({ status: 'all', limit: 30 })
         });
         return;
       }
@@ -812,6 +861,254 @@ export function createTachosKbServer(options = {}) {
         const body = await readJsonBody(req);
         const report = store.runArticleHygiene({ dryRun: Boolean(body.dryRun) });
         sendJson(res, 200, { ok: true, ...report });
+        return;
+      }
+
+      // 1f-ii. LinkedIn Community Management API OAuth & Editorial Publishing Queue
+      if (req.method === 'GET' && routePath === '/api/v1/linkedin/status') {
+        if (!requireAdminAuth(req, res)) return;
+        sendJson(res, 200, { ok: true, linkedin: getLinkedInStatus() });
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/linkedin/auth-url') {
+        if (!requireAdminAuth(req, res)) return;
+        const cfg = resolveLinkedInConfig(env, { basePath });
+        if (!cfg.oauthConfigured) {
+          sendJson(res, 400, {
+            error: 'linkedin_oauth_not_configured',
+            message:
+              'Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in /srv/ai/env/tachos-kb.env after creating the TACHOS LinkedIn Developer App.',
+            redirectUri: cfg.redirectUri,
+            scopes: cfg.scopes
+          });
+          return;
+        }
+        const state = createLinkedInOAuthState();
+        const authUrl = buildLinkedInAuthUrl({
+          clientId: cfg.clientId,
+          redirectUri: cfg.redirectUri,
+          state,
+          scopes: cfg.scopes
+        });
+        sendJson(res, 200, {
+          ok: true,
+          authUrl,
+          redirectUri: cfg.redirectUri,
+          scopes: cfg.scopes,
+          stateExpiresInSec: 600
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && routePath === '/api/v1/linkedin/callback') {
+        const cfg = resolveLinkedInConfig(env, { basePath });
+        const adminUrl = `${basePath || ''}/admin`;
+        const errCode = parsedUrl.searchParams.get('error');
+        const errDesc = parsedUrl.searchParams.get('error_description') || '';
+        const state = parsedUrl.searchParams.get('state') || '';
+        const code = parsedUrl.searchParams.get('code') || '';
+
+        const renderCallbackHtml = ({ ok, heading, detail }) => `<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>TACHOS LinkedIn OAuth</title>
+<style>body{margin:0;background:#060c14;color:#e6eef8;font:15px/1.6 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
+.box{max-width:520px;background:#0b1523;border:1px solid #1a2d44;border-radius:12px;padding:28px}
+h1{margin:0 0 10px;font-size:19px;color:${ok ? '#34d399' : '#e55353'}}a{color:#22c7b8}</style></head>
+<body><div class="box"><h1>${escapeHtmlSafe(heading)}</h1><p>${escapeHtmlSafe(detail)}</p>
+<p><a href="${escapeHtmlSafe(adminUrl)}">← Return to TACHOS Operator Console</a></p></div></body></html>`;
+
+        if (errCode) {
+          sendText(
+            res,
+            400,
+            renderCallbackHtml({
+              ok: false,
+              heading: 'LinkedIn authorisation declined',
+              detail: `${errCode}${errDesc ? `: ${errDesc}` : ''}`
+            }),
+            'text/html; charset=utf-8',
+            { 'cache-control': 'no-store' }
+          );
+          return;
+        }
+
+        if (!consumeLinkedInOAuthState(state)) {
+          sendText(
+            res,
+            400,
+            renderCallbackHtml({
+              ok: false,
+              heading: 'Invalid or expired OAuth state',
+              detail: 'Start the LinkedIn connection flow again from the TACHOS Operator Console.'
+            }),
+            'text/html; charset=utf-8',
+            { 'cache-control': 'no-store' }
+          );
+          return;
+        }
+
+        if (!code || !cfg.oauthConfigured) {
+          sendText(
+            res,
+            400,
+            renderCallbackHtml({
+              ok: false,
+              heading: 'Missing authorisation code or client config',
+              detail: 'Verify LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET are configured on the server.'
+            }),
+            'text/html; charset=utf-8',
+            { 'cache-control': 'no-store' }
+          );
+          return;
+        }
+
+        try {
+          const token = await exchangeLinkedInCode({
+            code,
+            clientId: cfg.clientId,
+            clientSecret: cfg.clientSecret,
+            redirectUri: cfg.redirectUri,
+            fetchImpl
+          });
+          store.saveLinkedInToken({
+            orgId: cfg.orgId,
+            ...token
+          });
+          sendText(
+            res,
+            200,
+            renderCallbackHtml({
+              ok: true,
+              heading: 'LinkedIn Company Page connected',
+              detail: `Authorised ${cfg.orgUrn} until ${token.expiresAt.slice(0, 10)}. You can now publish directly from the Operator Console.`
+            }),
+            'text/html; charset=utf-8',
+            { 'cache-control': 'no-store' }
+          );
+        } catch (err) {
+          sendText(
+            res,
+            502,
+            renderCallbackHtml({
+              ok: false,
+              heading: 'LinkedIn token exchange failed',
+              detail: String(err.message || err)
+            }),
+            'text/html; charset=utf-8',
+            { 'cache-control': 'no-store' }
+          );
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/linkedin/disconnect') {
+        if (!requireAdminAuth(req, res)) return;
+        const cfg = resolveLinkedInConfig(env, { basePath });
+        const removed = store.deleteLinkedInToken(cfg.orgId);
+        sendJson(res, 200, { ok: true, removed, linkedin: getLinkedInStatus() });
+        return;
+      }
+
+      if (req.method === 'GET' && routePath === '/api/v1/linkedin/posts') {
+        if (!requireAdminAuth(req, res)) return;
+        const status = parsedUrl.searchParams.get('status') || 'all';
+        const limit = parsedUrl.searchParams.get('limit') || 30;
+        const posts = store.listLinkedInPosts({ status, limit });
+        sendJson(res, 200, { ok: true, count: posts.length, linkedin: getLinkedInStatus(), posts });
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/linkedin/posts') {
+        if (!requireAdminAuth(req, res)) return;
+        const body = await readJsonBody(req);
+        if (!body.title || !body.commentary) {
+          sendJson(res, 400, { error: 'missing_fields', message: 'Both title and commentary are required.' });
+          return;
+        }
+        const post = store.upsertLinkedInPost({
+          slug: body.slug,
+          sourceType: body.sourceType || 'manual',
+          sourceRef: body.sourceRef || '',
+          title: body.title,
+          commentary: body.commentary,
+          articleUrl: body.articleUrl || '',
+          articleTitle: body.articleTitle || '',
+          articleDescription: body.articleDescription || '',
+          imagePath: body.imagePath || '',
+          hashtags: Array.isArray(body.hashtags) ? body.hashtags : [],
+          status: ['draft', 'approved'].includes(body.status) ? body.status : 'draft'
+        });
+        sendJson(res, 201, { ok: true, post });
+        return;
+      }
+
+      if (req.method === 'POST' && routePath === '/api/v1/linkedin/run') {
+        if (!requireAdminAuth(req, res)) return;
+        const body = await readJsonBody(req);
+        const mode = typeof body.mode === 'string' && body.mode.trim() ? body.mode.trim().toLowerCase() : 'draft';
+        if (!new Set(['seed', 'draft', 'publish', 'auto']).has(mode)) {
+          sendJson(res, 400, {
+            error: 'invalid_mode',
+            message: 'Field "mode" must be one of: seed, draft, publish, auto.'
+          });
+          return;
+        }
+        const summary = await runLinkedInPublisher({
+          store,
+          env,
+          fetchImpl,
+          mode,
+          maxPosts: body.maxPosts,
+          dryRun: Boolean(body.dryRun),
+          basePath
+        });
+        sendJson(res, 200, { ok: true, summary, linkedin: getLinkedInStatus() });
+        return;
+      }
+
+      const liUpdateMatch = routePath.match(/^\/api\/v1\/linkedin\/posts\/([^/]+)\/update$/);
+      if (req.method === 'POST' && liUpdateMatch) {
+        if (!requireAdminAuth(req, res)) return;
+        const slug = decodeURIComponent(liUpdateMatch[1]);
+        const body = await readJsonBody(req);
+        const allowedPatch = {};
+        if (typeof body.title === 'string') allowedPatch.title = body.title;
+        if (typeof body.commentary === 'string') allowedPatch.commentary = body.commentary;
+        if (typeof body.articleUrl === 'string') allowedPatch.articleUrl = body.articleUrl;
+        if (typeof body.articleTitle === 'string') allowedPatch.articleTitle = body.articleTitle;
+        if (typeof body.articleDescription === 'string') allowedPatch.articleDescription = body.articleDescription;
+        if (['draft', 'approved', 'discarded'].includes(body.status)) allowedPatch.status = body.status;
+        const updated = store.updateLinkedInPost(slug, allowedPatch);
+        if (!updated) {
+          sendJson(res, 404, { error: 'not_found', message: `LinkedIn post "${slug}" not found.` });
+          return;
+        }
+        sendJson(res, 200, { ok: true, post: updated });
+        return;
+      }
+
+      const liPublishMatch = routePath.match(/^\/api\/v1\/linkedin\/posts\/([^/]+)\/publish$/);
+      if (req.method === 'POST' && liPublishMatch) {
+        if (!requireAdminAuth(req, res)) return;
+        const slug = decodeURIComponent(liPublishMatch[1]);
+        const body = await readJsonBody(req);
+        try {
+          const outcome = await publishQueuedLinkedInPost({
+            store,
+            slug,
+            env,
+            fetchImpl,
+            dryRun: Boolean(body.dryRun),
+            attachImage: Boolean(body.attachImage),
+            basePath
+          });
+          sendJson(res, 200, outcome);
+        } catch (err) {
+          sendJson(res, err.statusCode || 502, {
+            error: 'linkedin_publish_failed',
+            message: String(err.message || err)
+          });
+        }
         return;
       }
 

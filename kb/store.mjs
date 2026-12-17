@@ -884,6 +884,43 @@ export class TachosKbStore {
         applied_at TEXT NOT NULL,
         summary_json TEXT NOT NULL DEFAULT '{}'
       );
+
+      CREATE TABLE IF NOT EXISTS linkedin_posts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT UNIQUE NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        source_ref TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        commentary TEXT NOT NULL,
+        article_url TEXT NOT NULL DEFAULT '',
+        article_title TEXT NOT NULL DEFAULT '',
+        article_description TEXT NOT NULL DEFAULT '',
+        image_path TEXT NOT NULL DEFAULT '',
+        hashtags_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'published', 'failed', 'discarded')),
+        linkedin_post_urn TEXT NOT NULL DEFAULT '',
+        linkedin_post_url TEXT NOT NULL DEFAULT '',
+        error_message TEXT NOT NULL DEFAULT '',
+        provider TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        published_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_linkedin_posts_status ON linkedin_posts(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_linkedin_posts_source ON linkedin_posts(source_type, source_ref);
+
+      CREATE TABLE IF NOT EXISTS linkedin_oauth_tokens (
+        org_id TEXT PRIMARY KEY,
+        access_token TEXT NOT NULL,
+        refresh_token TEXT NOT NULL DEFAULT '',
+        scope TEXT NOT NULL DEFAULT '',
+        expires_at TEXT NOT NULL DEFAULT '',
+        refresh_expires_at TEXT NOT NULL DEFAULT '',
+        obtained_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
 
     try {
@@ -2158,6 +2195,8 @@ export class TachosKbStore {
       maxCrossRepliesPerTopic: 2,
       weeklyDigestEnabled: true,
       webmasterPrEnabled: false,
+      linkedinEnabled: true,
+      linkedinAutoPublish: false,
       monthlyBudgetGbp: Number(process.env.TACHOS_MONTHLY_BUDGET_GBP) || 25
     };
     const rows = this.db.prepare('SELECT key, value_json FROM bot_controls').all();
@@ -2178,6 +2217,8 @@ export class TachosKbStore {
       'maxCrossRepliesPerTopic',
       'weeklyDigestEnabled',
       'webmasterPrEnabled',
+      'linkedinEnabled',
+      'linkedinAutoPublish',
       'monthlyBudgetGbp'
     ]);
     const now = new Date().toISOString();
@@ -2201,6 +2242,275 @@ export class TachosKbStore {
       upsert.run(key, JSON.stringify(val), now);
     }
     return this.getBotControls();
+  }
+
+  _mapLinkedInPostRow(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      slug: row.slug,
+      sourceType: row.source_type,
+      sourceRef: row.source_ref,
+      title: row.title,
+      commentary: row.commentary,
+      articleUrl: row.article_url,
+      articleTitle: row.article_title,
+      articleDescription: row.article_description,
+      imagePath: row.image_path,
+      hashtags: safeJsonParse(row.hashtags_json, []),
+      status: row.status,
+      linkedinPostUrn: row.linkedin_post_urn,
+      linkedinPostUrl: row.linkedin_post_url,
+      errorMessage: row.error_message,
+      provider: row.provider,
+      model: row.model,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      publishedAt: row.published_at || null
+    };
+  }
+
+  upsertLinkedInPost({
+    slug,
+    sourceType = 'manual',
+    sourceRef = '',
+    title,
+    commentary,
+    articleUrl = '',
+    articleTitle = '',
+    articleDescription = '',
+    imagePath = '',
+    hashtags = [],
+    status = 'draft',
+    linkedinPostUrn = '',
+    linkedinPostUrl = '',
+    errorMessage = '',
+    provider = '',
+    model = '',
+    publishedAt = null
+  } = {}) {
+    const cleanTitle = String(title || '').trim();
+    const cleanCommentary = String(commentary || '').trim();
+    if (!cleanTitle || !cleanCommentary) {
+      throw new Error('LinkedIn post requires both title and commentary.');
+    }
+    const cleanSlug =
+      String(slug || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 96) ||
+      `li-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const validStatus = ['draft', 'approved', 'published', 'failed', 'discarded'].includes(status)
+      ? status
+      : 'draft';
+    const now = new Date().toISOString();
+    const cleanTags = Array.isArray(hashtags)
+      ? hashtags.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 12)
+      : [];
+
+    this.db.prepare(`
+      INSERT INTO linkedin_posts (
+        slug, source_type, source_ref, title, commentary,
+        article_url, article_title, article_description, image_path,
+        hashtags_json, status, linkedin_post_urn, linkedin_post_url,
+        error_message, provider, model, created_at, updated_at, published_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(slug) DO UPDATE SET
+        title = excluded.title,
+        commentary = excluded.commentary,
+        article_url = excluded.article_url,
+        article_title = excluded.article_title,
+        article_description = excluded.article_description,
+        image_path = excluded.image_path,
+        hashtags_json = excluded.hashtags_json,
+        status = CASE WHEN linkedin_posts.status = 'published' THEN 'published' ELSE excluded.status END,
+        linkedin_post_urn = CASE WHEN excluded.linkedin_post_urn != '' THEN excluded.linkedin_post_urn ELSE linkedin_posts.linkedin_post_urn END,
+        linkedin_post_url = CASE WHEN excluded.linkedin_post_url != '' THEN excluded.linkedin_post_url ELSE linkedin_posts.linkedin_post_url END,
+        error_message = excluded.error_message,
+        provider = CASE WHEN excluded.provider != '' THEN excluded.provider ELSE linkedin_posts.provider END,
+        model = CASE WHEN excluded.model != '' THEN excluded.model ELSE linkedin_posts.model END,
+        updated_at = excluded.updated_at,
+        published_at = COALESCE(excluded.published_at, linkedin_posts.published_at)
+    `).run(
+      cleanSlug,
+      String(sourceType || 'manual').trim(),
+      String(sourceRef || '').trim(),
+      cleanTitle,
+      cleanCommentary,
+      String(articleUrl || '').trim(),
+      String(articleTitle || '').trim(),
+      String(articleDescription || '').trim(),
+      String(imagePath || '').trim(),
+      JSON.stringify(cleanTags),
+      validStatus,
+      String(linkedinPostUrn || '').trim(),
+      String(linkedinPostUrl || '').trim(),
+      String(errorMessage || '').trim(),
+      String(provider || '').trim(),
+      String(model || '').trim(),
+      now,
+      now,
+      validStatus === 'published' ? (publishedAt || now) : publishedAt
+    );
+
+    return this.getLinkedInPostBySlug(cleanSlug);
+  }
+
+  getLinkedInPostBySlug(slug) {
+    const row = this.db
+      .prepare('SELECT * FROM linkedin_posts WHERE slug = ? LIMIT 1')
+      .get(String(slug || '').trim());
+    return this._mapLinkedInPostRow(row);
+  }
+
+  hasLinkedInPostForSource(sourceType, sourceRef) {
+    const ref = String(sourceRef || '').trim();
+    if (!ref) return false;
+    const row = this.db
+      .prepare(
+        "SELECT slug FROM linkedin_posts WHERE source_type = ? AND source_ref = ? AND status != 'discarded' LIMIT 1"
+      )
+      .get(String(sourceType || '').trim(), ref);
+    return Boolean(row);
+  }
+
+  listLinkedInPosts({ status = 'all', limit = 30 } = {}) {
+    const max = Math.max(1, Math.min(Number(limit) || 30, 100));
+    const cleanStatus = String(status || 'all').trim().toLowerCase();
+    const rows =
+      cleanStatus && cleanStatus !== 'all'
+        ? this.db
+            .prepare(
+              'SELECT * FROM linkedin_posts WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT ?'
+            )
+            .all(cleanStatus, max)
+        : this.db
+            .prepare('SELECT * FROM linkedin_posts ORDER BY created_at DESC, id DESC LIMIT ?')
+            .all(max);
+    return rows.map((row) => this._mapLinkedInPostRow(row));
+  }
+
+  updateLinkedInPost(slug, patch = {}) {
+    const existing = this.getLinkedInPostBySlug(slug);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const nextStatus = ['draft', 'approved', 'published', 'failed', 'discarded'].includes(patch.status)
+      ? patch.status
+      : existing.status;
+    const nextTitle = typeof patch.title === 'string' && patch.title.trim() ? patch.title.trim() : existing.title;
+    const nextCommentary =
+      typeof patch.commentary === 'string' && patch.commentary.trim()
+        ? patch.commentary.trim()
+        : existing.commentary;
+    const nextArticleUrl =
+      typeof patch.articleUrl === 'string' ? patch.articleUrl.trim() : existing.articleUrl;
+    const nextArticleTitle =
+      typeof patch.articleTitle === 'string' ? patch.articleTitle.trim() : existing.articleTitle;
+    const nextArticleDescription =
+      typeof patch.articleDescription === 'string'
+        ? patch.articleDescription.trim()
+        : existing.articleDescription;
+    const nextUrn =
+      typeof patch.linkedinPostUrn === 'string' ? patch.linkedinPostUrn.trim() : existing.linkedinPostUrn;
+    const nextUrl =
+      typeof patch.linkedinPostUrl === 'string' ? patch.linkedinPostUrl.trim() : existing.linkedinPostUrl;
+    const nextErr =
+      typeof patch.errorMessage === 'string' ? patch.errorMessage.trim() : existing.errorMessage;
+    const nextPublishedAt =
+      patch.publishedAt !== undefined
+        ? patch.publishedAt
+        : nextStatus === 'published' && !existing.publishedAt
+          ? now
+          : existing.publishedAt;
+
+    this.db.prepare(`
+      UPDATE linkedin_posts
+      SET title = ?, commentary = ?, article_url = ?, article_title = ?, article_description = ?,
+          status = ?, linkedin_post_urn = ?, linkedin_post_url = ?, error_message = ?,
+          updated_at = ?, published_at = ?
+      WHERE slug = ?
+    `).run(
+      nextTitle,
+      nextCommentary,
+      nextArticleUrl,
+      nextArticleTitle,
+      nextArticleDescription,
+      nextStatus,
+      nextUrn,
+      nextUrl,
+      nextErr,
+      now,
+      nextPublishedAt,
+      existing.slug
+    );
+
+    return this.getLinkedInPostBySlug(existing.slug);
+  }
+
+  saveLinkedInToken({
+    orgId,
+    accessToken,
+    refreshToken = '',
+    scope = '',
+    expiresAt = '',
+    refreshTokenExpiresAt = '',
+    obtainedAt = new Date().toISOString()
+  } = {}) {
+    const cleanOrg = String(orgId || '').trim();
+    const cleanToken = String(accessToken || '').trim();
+    if (!cleanOrg || !cleanToken) {
+      throw new Error('orgId and accessToken are required to store a LinkedIn token.');
+    }
+    const now = new Date().toISOString();
+    this.db.prepare(`
+      INSERT INTO linkedin_oauth_tokens (
+        org_id, access_token, refresh_token, scope, expires_at, refresh_expires_at, obtained_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(org_id) DO UPDATE SET
+        access_token = excluded.access_token,
+        refresh_token = CASE WHEN excluded.refresh_token != '' THEN excluded.refresh_token ELSE linkedin_oauth_tokens.refresh_token END,
+        scope = CASE WHEN excluded.scope != '' THEN excluded.scope ELSE linkedin_oauth_tokens.scope END,
+        expires_at = excluded.expires_at,
+        refresh_expires_at = CASE WHEN excluded.refresh_expires_at != '' THEN excluded.refresh_expires_at ELSE linkedin_oauth_tokens.refresh_expires_at END,
+        obtained_at = excluded.obtained_at,
+        updated_at = excluded.updated_at
+    `).run(
+      cleanOrg,
+      cleanToken,
+      String(refreshToken || '').trim(),
+      String(scope || '').trim(),
+      String(expiresAt || '').trim(),
+      String(refreshTokenExpiresAt || '').trim(),
+      String(obtainedAt || now),
+      now
+    );
+    return this.getLinkedInToken(cleanOrg);
+  }
+
+  getLinkedInToken(orgId) {
+    const row = this.db
+      .prepare('SELECT * FROM linkedin_oauth_tokens WHERE org_id = ? LIMIT 1')
+      .get(String(orgId || '').trim());
+    if (!row) return null;
+    return {
+      orgId: row.org_id,
+      accessToken: row.access_token,
+      refreshToken: row.refresh_token,
+      scope: row.scope,
+      expiresAt: row.expires_at,
+      refreshTokenExpiresAt: row.refresh_expires_at,
+      obtainedAt: row.obtained_at,
+      updatedAt: row.updated_at
+    };
+  }
+
+  deleteLinkedInToken(orgId) {
+    const res = this.db
+      .prepare('DELETE FROM linkedin_oauth_tokens WHERE org_id = ?')
+      .run(String(orgId || '').trim());
+    return Number(res?.changes || 0) > 0;
   }
 
   /**

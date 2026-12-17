@@ -15,6 +15,10 @@
     "specialists:run": "node agents/specialist-fleet.mjs --mode auto",
     "specialists:preview": "node agents/specialist-fleet.mjs --mode preview --dry-run",
     "specialists:answer": "node agents/specialist-fleet.mjs --mode answer",
-    "specialists:developments": "node agents/specialist-fleet.mjs --mode developments"
+    "specialists:developments": "node agents/specialist-fleet.mjs --mode developments",
+    "linkedin:seed": "node agents/linkedin-publisher.mjs --mode seed",
+    "linkedin:draft": "node agents/linkedin-publisher.mjs --mode draft",
+    "linkedin:run": "node agents/linkedin-publisher.mjs --mode auto",
+    "linkedin:preview": "node agents/linkedin-publisher.mjs --mode draft --dry-run"
   }
 }

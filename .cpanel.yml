@@ -19,11 +19,13 @@ deployment:
     - /bin/cp -f cabling.html "$DEPLOYPATH"
     - /bin/cp -f network.html "$DEPLOYPATH"
     - /bin/cp -f documentation.html "$DEPLOYPATH"
+    - /bin/cp -f privacy.html "$DEPLOYPATH"
     - /bin/cp -f control-room-prototype.html "$DEPLOYPATH"
     - /bin/cp -f sitemap.xml "$DEPLOYPATH"
     - /bin/cp -f robots.txt "$DEPLOYPATH"
     - /bin/cp -f llms.txt "$DEPLOYPATH"
     - /bin/cp -f assets/five-works.webp "$DEPLOYPATH/assets/"
+    - 'if [ -d assets/social ]; then /bin/mkdir -p "$DEPLOYPATH/assets/social"; /bin/cp -f assets/social/*.png "$DEPLOYPATH/assets/social/" 2>/dev/null || true; fi'
     - 'if [ -d briefings ]; then /bin/mkdir -p "$DEPLOYPATH/briefings"; /bin/cp -f briefings/*.html "$DEPLOYPATH/briefings/" 2>/dev/null || true; /bin/cp -f briefings/*.pdf "$DEPLOYPATH/briefings/" 2>/dev/null || true; fi'
     - export KBAPP=/home/tachosco/apps/tachos-kb
     - 'if [ -d "$KBAPP" ] && [ -d kb ]; then if command -v rsync >/dev/null 2>&1; then rsync -a --exclude="data/" --exclude=".env" --exclude=".env.*" --exclude="node_modules/" --exclude="tmp/" --exclude="app.cjs" kb/ "$KBAPP/"; else for item in kb/*; do base=$(basename "$item"); case "$base" in data|node_modules|tmp|app.cjs|.env|.env.*) ;; *) /bin/cp -rf "$item" "$KBAPP/" ;; esac; done; fi; if [ -f kb/passenger.cjs ]; then /bin/cp -f kb/passenger.cjs "$KBAPP/app.cjs"; fi; /bin/mkdir -p "$KBAPP/data" "$KBAPP/tmp"; /bin/touch "$KBAPP/tmp/restart.txt"; fi'
