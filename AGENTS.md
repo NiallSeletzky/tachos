@@ -1,0 +1,26 @@
+---
+description: Operating rules for TACHOS LTD — tool/MCP-first deployments, one-step-at-a-time user handoffs, HostArmada vs. VPS boundaries, and editorial guardrails.
+---
+
+# TACHOS LTD — Agent Operating Rules
+
+## 1. Use All Available Tools & MCPs First
+- Before asking the user to perform manual hosting, cPanel, DNS, or deployment clicks, inspect `<mcp_servers>` and connected plugins and execute everything possible directly.
+- **HostArmada MCP:** When a HostArmada MCP server is loaded in the conversation, use it to inspect, sync, and deploy HostArmada-hosted files (`tachos.co.uk`) instead of asking the user to use cPanel manually.
+- Do **not** attempt direct `curl` calls to `fra1.hostarmada.net:2083` from the remote VM proxy (fails with `400 Bad Request: Port mismatch`).
+- Never touch, overwrite, or delete `/forum/` or the live phpBB database on HostArmada.
+
+## 2. Keep Manual User Steps Simple (One Step at a Time)
+- The user is comfortable with GitHub PRs, but multi-system server/admin checklists are confusing.
+- When a step genuinely requires manual action outside GitHub (e.g., LinkedIn portal, VPS SSH, third-party auth):
+  1. Give **only one small step per message** in plain English (minimal jargon).
+  2. Provide exact copy-paste text, direct URLs, or single-line commands.
+  3. Wait for the user to reply "done" / "ready", verify where possible, then give the next step.
+
+## 3. Infrastructure Split
+- **HostArmada (`tachos.co.uk`):** Static frontend (`index.html`, service pages, `briefings/`, `privacy.html`, `assets/social/`) deployed via `.cpanel.yml` allowlist + standalone phpBB at `/forum/`.
+- **Option A AI VPS (`82.38.198.37` / `https://ai.tachos.co.uk`):** Dedicated AI Operations server running zero-dependency Node 22 + `node:sqlite` KB, Specialist AI Fleet, News Wire, Operator Console (`/kb/admin`), and LinkedIn Publisher (`tachos-linkedin.timer`). Updating HostArmada does **not** update the VPS, and vice versa.
+
+## 4. TACHOS Brand & Editorial Guardrails
+- Always use British English (`data centres`, `fibre`, `standardisation`, `handover`) for TACHOS LTD (UK Companies House no. `17459934`).
+- Never claim formal standards compliance, certification, or accreditation; frame BICSI, ISO/IEC 22237, ISO/IEC 11801, ISO/IEC 14763-3, IEEE 802.3, and ASHRAE strictly as working-basis technical references.
