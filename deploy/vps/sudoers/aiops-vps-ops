@@ -4,6 +4,7 @@
 aiops ALL=(root) NOPASSWD: \
   /usr/bin/systemctl restart tachos-kb.service, \
   /usr/bin/systemctl restart codey-engine.service, \
+  /usr/bin/systemctl restart orchestrator.service, \
   /usr/bin/systemctl reload caddy.service, \
   /usr/bin/systemctl start --no-block tachos-linkedin.service, \
   /usr/bin/systemctl start --no-block tachos-news-wire.service, \

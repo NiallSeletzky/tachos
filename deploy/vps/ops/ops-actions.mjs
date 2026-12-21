@@ -13,11 +13,12 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-export const ALLOWED_DEPLOY_TARGETS = Object.freeze(['tachos', 'codey', 'all']);
+export const ALLOWED_DEPLOY_TARGETS = Object.freeze(['tachos', 'codey', 'orchestrator', 'all']);
 
 export const ALLOWED_RESTART_UNITS = Object.freeze([
   'tachos-kb.service',
   'codey-engine.service',
+  'orchestrator.service',
   'caddy.service'
 ]);
 
@@ -56,6 +57,7 @@ export const ALLOWED_LOG_UNITS = Object.freeze([
   'codey-visitors.timer',
   'codey-tavern-tick.service',
   'codey-tavern-tick.timer',
+  'orchestrator.service',
   'ai-ops.service',
   'ai-sqlite-backup.service',
   'ai-sqlite-backup.timer',
@@ -68,6 +70,7 @@ export const CORE_SERVICES = Object.freeze([
   'caddy.service',
   'tachos-kb.service',
   'codey-engine.service',
+  'orchestrator.service',
   'ai-ops.service'
 ]);
 
@@ -90,6 +93,13 @@ const DEFAULT_REPO_CONFIG = Object.freeze({
     testDir: '/srv/ai/repos/codey.info/engine',
     serviceUnit: 'codey-engine.service',
     healthUrl: 'http://127.0.0.1:4180/engine/api/v1/status'
+  },
+  orchestrator: {
+    id: 'orchestrator',
+    repoDir: '/srv/ai/repos/orchestrator',
+    testDir: '/srv/ai/repos/orchestrator',
+    serviceUnit: 'orchestrator.service',
+    healthUrl: 'http://127.0.0.1:3200/api/v1/ping'
   }
 });
 
@@ -535,7 +545,9 @@ export function createOpsController(options = {}) {
         ? repos.tachos.healthUrl
         : cleanUnit === 'codey-engine.service'
           ? repos.codey.healthUrl
-          : null;
+          : cleanUnit === 'orchestrator.service'
+            ? repos.orchestrator.healthUrl
+            : null;
     const health = probeUrl ? await probeHttpJson(probeUrl, 10000) : null;
 
     return {

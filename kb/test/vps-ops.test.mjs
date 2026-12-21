@@ -401,11 +401,15 @@ test('VPS deploy configs (Caddyfile, sudoers, systemd, install-systemd.sh) maint
   assert.doesNotMatch(joined, /\/bin\/(ba)?sh\b/, 'Sudoers must not allow shells');
   assert.match(joined, /\/usr\/bin\/systemctl restart tachos-kb\.service/);
   assert.match(joined, /\/usr\/bin\/systemctl restart codey-engine\.service/);
+  assert.match(joined, /\/usr\/bin\/systemctl restart orchestrator\.service/);
   assert.match(joined, /\/usr\/bin\/systemctl reload caddy\.service/);
   for (const job of ALLOWED_JOB_UNITS) {
     assert.ok(joined.includes(`/usr/bin/systemctl start --no-block ${job}`), `Missing sudoers entry for ${job}`);
   }
   assert.ok(ALLOWED_DEPLOY_TARGETS.includes('tachos'));
+  assert.ok(ALLOWED_DEPLOY_TARGETS.includes('orchestrator'));
+  assert.ok(ALLOWED_RESTART_UNITS.includes('orchestrator.service'));
   assert.ok(ALLOWED_RESTART_UNITS.includes('caddy.service'));
+  assert.ok(ALLOWED_LOG_UNITS.includes('orchestrator.service'));
   assert.ok(ALLOWED_LOG_UNITS.includes('ai-ops.service'));
 });
