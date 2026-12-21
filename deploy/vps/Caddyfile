@@ -9,7 +9,12 @@ ai.tachos.co.uk {
         Referrer-Policy "strict-origin-when-cross-origin"
         -Server
     }
-    reverse_proxy 127.0.0.1:3100
+    handle /ops* {
+        reverse_proxy 127.0.0.1:3199
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3100
+    }
 }
 
 ai.codey.info {

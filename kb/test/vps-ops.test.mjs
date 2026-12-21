@@ -1,0 +1,411 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  ALLOWED_DEPLOY_TARGETS,
+  ALLOWED_JOB_UNITS,
+  ALLOWED_LOG_UNITS,
+  ALLOWED_RESTART_UNITS,
+  createOpsController,
+  redactSecrets
+} from '../../deploy/vps/ops/ops-actions.mjs';
+import {
+  OPS_MCP_PROTOCOL_VERSION,
+  OPS_MCP_TOOLS,
+  createOpsServer,
+  verifyBearerToken
+} from '../../deploy/vps/ops/ops-server.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const TEST_TOKEN = 'test-ops-token-0123456789abcdef0123456789abcdef';
+
+async function startTestServer(options = {}) {
+  const server = createOpsServer(options);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  return {
+    baseUrl,
+    close: () => new Promise((resolve) => server.close(resolve))
+  };
+}
+
+function makeFakeDeps({ npmTestOk = true, delayMs = 0 } = {}) {
+  const calls = [];
+  const runCmd = async (bin, args) => {
+    calls.push({ bin, args });
+    if (delayMs > 0 && bin === '/usr/bin/git' && args.includes('fetch')) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+    if (bin === '/usr/bin/git' && args.includes('log')) {
+      return { ok: true, code: 0, stdout: 'abcdef123456|abcdef1|2026-12-21T12:00:00Z|feat: test commit\n', stderr: '' };
+    }
+    if (bin === '/usr/bin/git' && args.includes('rev-parse')) {
+      return { ok: true, code: 0, stdout: 'main\n', stderr: '' };
+    }
+    if (bin === '/usr/bin/df') {
+      return { ok: true, code: 0, stdout: 'Filesystem 1G-blocks Used Available Capacity Mounted on\n/dev/sda1 80 12 64 16% /\n', stderr: '' };
+    }
+    if (bin === '/usr/bin/systemctl' && args[0] === 'is-active') {
+      return { ok: true, code: 0, stdout: 'active\n', stderr: '' };
+    }
+    if (bin === '/usr/bin/systemctl' && args[0] === '--failed') {
+      return { ok: true, code: 0, stdout: '', stderr: '' };
+    }
+    if (bin === '/usr/bin/systemctl' && args[0] === 'list-timers') {
+      return { ok: true, code: 0, stdout: 'Mon 2026-12-21 08:30:00 UTC 1h left n/a n/a tachos-linkedin.timer tachos-linkedin.service\n', stderr: '' };
+    }
+    if (bin === '/usr/bin/journalctl') {
+      return {
+        ok: true,
+        code: 0,
+        stdout: '2026-12-21T12:00:00Z server node[1]: Started Authorization: Bearer supersecretvalue1234567890\n',
+        stderr: ''
+      };
+    }
+    if (bin === '/usr/bin/npm' && args.includes('test')) {
+      return npmTestOk
+        ? { ok: true, code: 0, stdout: '# pass 30\n# fail 0\n', stderr: '' }
+        : { ok: false, code: 1, stdout: '# pass 29\n# fail 1\n', stderr: 'AssertionError' };
+    }
+    if (bin === '/usr/bin/caddy' && args[0] === 'validate') {
+      return { ok: true, code: 0, stdout: 'Valid configuration\n', stderr: '' };
+    }
+    if (bin.endsWith('watchdog.sh')) {
+      return { ok: true, code: 0, stdout: '=== Self-Test Summary ===\nDisk usage: 16%\n', stderr: '' };
+    }
+    return { ok: true, code: 0, stdout: 'ok\n', stderr: '' };
+  };
+
+  const fetchImpl = async (url) => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({ status: 'ok', service: url.includes('3100') ? 'TACHOS KB' : 'Codey Engine' })
+  });
+
+  return { calls, runCmd, fetchImpl };
+}
+
+test('verifyBearerToken enforces min length and constant-time equality', () => {
+  assert.equal(verifyBearerToken(`Bearer ${TEST_TOKEN}`, TEST_TOKEN), true);
+  assert.equal(verifyBearerToken(`bearer ${TEST_TOKEN}`, TEST_TOKEN), true);
+  assert.equal(verifyBearerToken(`Bearer ${TEST_TOKEN}x`, TEST_TOKEN), false);
+  assert.equal(verifyBearerToken(`Basic ${TEST_TOKEN}`, TEST_TOKEN), false);
+  assert.equal(verifyBearerToken('Bearer short', 'short'), false);
+  assert.equal(verifyBearerToken('', TEST_TOKEN), false);
+});
+
+test('redactSecrets masks Bearer tokens, provider keys, and env assignments', () => {
+  const dirty = [
+    'Authorization: Bearer abcdef1234567890secret',
+    'key=sk-ant-api03-1234567890abcdef1234567890',
+    'xai-1234567890abcdef1234567890',
+    'ghp_1234567890abcdef1234567890abcdef',
+    'TACHOS_OPS_TOKEN=supersecretvalue999',
+    'LINKEDIN_CLIENT_SECRET=my_li_secret_123'
+  ].join('\n');
+  const clean = redactSecrets(dirty);
+  assert.doesNotMatch(clean, /abcdef1234567890secret/);
+  assert.doesNotMatch(clean, /sk-ant-api03/);
+  assert.doesNotMatch(clean, /xai-1234567890/);
+  assert.doesNotMatch(clean, /ghp_1234567890/);
+  assert.doesNotMatch(clean, /supersecretvalue999/);
+  assert.doesNotMatch(clean, /my_li_secret_123/);
+  assert.match(clean, /\[REDACTED\]/);
+});
+
+test('ops server fails closed when TACHOS_OPS_TOKEN is unset or short', async () => {
+  const srv = await startTestServer({ opsToken: 'too-short' });
+  try {
+    const pingRes = await fetch(`${srv.baseUrl}/ops/v1/ping`);
+    assert.equal(pingRes.status, 200);
+    const ping = await pingRes.json();
+    assert.equal(ping.ok, true);
+    assert.equal(ping.configured, false);
+
+    const healthRes = await fetch(`${srv.baseUrl}/ops/v1/health`, {
+      headers: { authorization: 'Bearer too-short' }
+    });
+    assert.equal(healthRes.status, 503);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('ops server enforces Bearer auth and rate-limits repeated failures', async () => {
+  const deps = makeFakeDeps();
+  const srv = await startTestServer({
+    opsToken: TEST_TOKEN,
+    maxAuthFailures: 3,
+    controller: createOpsController({ ...deps, sleepMs: 0 })
+  });
+  try {
+    for (let i = 0; i < 3; i++) {
+      const res = await fetch(`${srv.baseUrl}/ops/v1/health`, {
+        headers: { authorization: 'Bearer wrong-token-0000000000000000000000' }
+      });
+      assert.equal(res.status, 401);
+    }
+    const blocked = await fetch(`${srv.baseUrl}/ops/v1/health`, {
+      headers: { authorization: `Bearer ${TEST_TOKEN}` }
+    });
+    assert.equal(blocked.status, 429);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('REST endpoints return health, services, redacted logs, deploy, restart, run-job, and watchdog', async () => {
+  const deps = makeFakeDeps();
+  const srv = await startTestServer({
+    opsToken: TEST_TOKEN,
+    controller: createOpsController({ ...deps, sleepMs: 0 })
+  });
+  const headers = {
+    authorization: `Bearer ${TEST_TOKEN}`,
+    'content-type': 'application/json'
+  };
+
+  try {
+    const healthRes = await fetch(`${srv.baseUrl}/ops/v1/health`, { headers });
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.repos.tachos.shortSha, 'abcdef1');
+    assert.equal(health.host.disk.usedPercent, 16);
+
+    const servicesRes = await fetch(`${srv.baseUrl}/ops/v1/services`, { headers });
+    assert.equal(servicesRes.status, 200);
+    const services = await servicesRes.json();
+    assert.equal(services.ok, true);
+    assert.ok(services.units.length >= 10);
+
+    const logsRes = await fetch(`${srv.baseUrl}/ops/v1/logs?unit=tachos-kb.service&lines=20`, { headers });
+    assert.equal(logsRes.status, 200);
+    const logs = await logsRes.json();
+    assert.equal(logs.ok, true);
+    assert.doesNotMatch(logs.output, /supersecretvalue1234567890/);
+    assert.match(logs.output, /\[REDACTED\]/);
+
+    const deployRes = await fetch(`${srv.baseUrl}/ops/v1/deploy`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target: 'tachos' })
+    });
+    assert.equal(deployRes.status, 200);
+    const deploy = await deployRes.json();
+    assert.equal(deploy.ok, true);
+    assert.equal(deploy.results[0].steps.map((s) => s.step).join(','), 'git_fetch,git_pull,npm_test,systemctl_restart,health_check');
+
+    const caddyRes = await fetch(`${srv.baseUrl}/ops/v1/restart`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ unit: 'caddy.service' })
+    });
+    assert.equal(caddyRes.status, 200);
+    const caddy = await caddyRes.json();
+    assert.equal(caddy.ok, true);
+    assert.equal(caddy.action, 'reload');
+
+    const jobRes = await fetch(`${srv.baseUrl}/ops/v1/run-job`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ unit: 'tachos-linkedin.service' })
+    });
+    assert.equal(jobRes.status, 200);
+    const job = await jobRes.json();
+    assert.equal(job.ok, true);
+    assert.equal(job.queued, true);
+
+    const wdRes = await fetch(`${srv.baseUrl}/ops/v1/watchdog`, { method: 'POST', headers });
+    assert.equal(wdRes.status, 200);
+    const wd = await wdRes.json();
+    assert.equal(wd.ok, true);
+    assert.match(wd.output, /Self-Test Summary/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('allowlist strictly rejects disallowed targets, units, and injection attempts', async () => {
+  const deps = makeFakeDeps();
+  const srv = await startTestServer({
+    opsToken: TEST_TOKEN,
+    controller: createOpsController({ ...deps, sleepMs: 0 })
+  });
+  const headers = {
+    authorization: `Bearer ${TEST_TOKEN}`,
+    'content-type': 'application/json'
+  };
+
+  try {
+    const badLog = await fetch(`${srv.baseUrl}/ops/v1/logs?unit=sshd.service`, { headers });
+    assert.equal(badLog.status, 400);
+
+    const badDeploy = await fetch(`${srv.baseUrl}/ops/v1/deploy`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target: 'tachos; rm -rf /' })
+    });
+    assert.equal(badDeploy.status, 400);
+
+    const badRestart = await fetch(`${srv.baseUrl}/ops/v1/restart`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ unit: 'ssh.service' })
+    });
+    assert.equal(badRestart.status, 400);
+
+    const badJob = await fetch(`${srv.baseUrl}/ops/v1/run-job`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ unit: 'ai-ops.service' })
+    });
+    assert.equal(badJob.status, 400);
+
+    assert.equal(deps.calls.length, 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('deploy aborts before restarting service when npm test fails and blocks concurrent deploys', async () => {
+  const failingDeps = makeFakeDeps({ npmTestOk: false });
+  const failingCtrl = createOpsController({ ...failingDeps, sleepMs: 0 });
+  const failOutcome = await failingCtrl.deploy({ target: 'tachos' });
+  assert.equal(failOutcome.ok, false);
+  assert.equal(failOutcome.results[0].failedAt, 'npm_test');
+  assert.equal(
+    failingDeps.calls.some((c) => c.bin === '/usr/bin/sudo'),
+    false,
+    'Must never restart service when tests fail'
+  );
+
+  const slowDeps = makeFakeDeps({ delayMs: 80 });
+  const srv = await startTestServer({
+    opsToken: TEST_TOKEN,
+    controller: createOpsController({ ...slowDeps, sleepMs: 0 })
+  });
+  const headers = {
+    authorization: `Bearer ${TEST_TOKEN}`,
+    'content-type': 'application/json'
+  };
+  try {
+    const p1 = fetch(`${srv.baseUrl}/ops/v1/deploy`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target: 'tachos' })
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    const res2 = await fetch(`${srv.baseUrl}/ops/v1/deploy`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target: 'codey' })
+    });
+    assert.equal(res2.status, 409);
+    const res1 = await p1;
+    assert.equal(res1.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Streamable HTTP MCP endpoint (/ops/mcp) enforces auth and executes initialize, tools/list, and tools/call', async () => {
+  const deps = makeFakeDeps();
+  const srv = await startTestServer({
+    opsToken: TEST_TOKEN,
+    controller: createOpsController({ ...deps, sleepMs: 0 })
+  });
+  const headers = {
+    authorization: `Bearer ${TEST_TOKEN}`,
+    'content-type': 'application/json'
+  };
+
+  try {
+    const unauth = await fetch(`${srv.baseUrl}/ops/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    });
+    assert.equal(unauth.status, 401);
+
+    const initRes = await fetch(`${srv.baseUrl}/ops/mcp`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+    });
+    assert.equal(initRes.status, 200);
+    const sessionId = initRes.headers.get('mcp-session-id');
+    assert.ok(sessionId);
+    const initJson = await initRes.json();
+    assert.equal(initJson.result.protocolVersion, OPS_MCP_PROTOCOL_VERSION);
+
+    const listRes = await fetch(`${srv.baseUrl}/ops/mcp`, {
+      method: 'POST',
+      headers: { ...headers, 'mcp-session-id': sessionId },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    });
+    const listJson = await listRes.json();
+    assert.equal(listJson.result.tools.length, OPS_MCP_TOOLS.length);
+
+    const callRes = await fetch(`${srv.baseUrl}/ops/mcp`, {
+      method: 'POST',
+      headers: { ...headers, 'mcp-session-id': sessionId },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'vps_deploy', arguments: { target: 'codey' } }
+      })
+    });
+    const callJson = await callRes.json();
+    assert.equal(callJson.result.isError, false);
+    assert.equal(callJson.result.structuredContent.ok, true);
+    assert.equal(callJson.result.structuredContent.target, 'codey');
+
+    const badCallRes = await fetch(`${srv.baseUrl}/ops/mcp`, {
+      method: 'POST',
+      headers: { ...headers, 'mcp-session-id': sessionId },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'vps_logs', arguments: { unit: 'sshd.service' } }
+      })
+    });
+    const badCallJson = await badCallRes.json();
+    assert.equal(badCallJson.result.isError, true);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('VPS deploy configs (Caddyfile, sudoers, systemd, install-systemd.sh) maintain security invariants', () => {
+  const caddyfile = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/Caddyfile'), 'utf8');
+  assert.match(caddyfile, /handle \/ops\*/);
+  assert.match(caddyfile, /reverse_proxy 127\.0\.0\.1:3199/);
+
+  const service = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd/ai-ops.service'), 'utf8');
+  assert.match(service, /^User=aiops$/m);
+  assert.match(service, /^EnvironmentFile=\/srv\/ai\/env\/ai-ops\.env$/m);
+
+  const sudoers = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/sudoers/aiops-vps-ops'), 'utf8');
+  const commandLines = sudoers
+    .split('\n')
+    .filter((line) => line.trim() && !line.trim().startsWith('#'));
+  const joined = commandLines.join(' ');
+  assert.doesNotMatch(joined, /\*/, 'Sudoers must not use wildcards');
+  assert.doesNotMatch(joined, /\/bin\/(ba)?sh\b/, 'Sudoers must not allow shells');
+  assert.match(joined, /\/usr\/bin\/systemctl restart tachos-kb\.service/);
+  assert.match(joined, /\/usr\/bin\/systemctl restart codey-engine\.service/);
+  assert.match(joined, /\/usr\/bin\/systemctl reload caddy\.service/);
+  for (const job of ALLOWED_JOB_UNITS) {
+    assert.ok(joined.includes(`/usr/bin/systemctl start --no-block ${job}`), `Missing sudoers entry for ${job}`);
+  }
+  assert.ok(ALLOWED_DEPLOY_TARGETS.includes('tachos'));
+  assert.ok(ALLOWED_RESTART_UNITS.includes('caddy.service'));
+  assert.ok(ALLOWED_LOG_UNITS.includes('ai-ops.service'));
+});

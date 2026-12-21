@@ -22,3 +22,7 @@ Turnkey deployment files for running **TACHOS KB + Specialist AI Fleet** (`https
 6. **Flip frontend cutover** when verified:
    - In `tachos/index.html`, add `<meta name="tachos-kb-origin" content="https://ai.tachos.co.uk">`.
    - In `codey.info/portal/index.html` and `portal/crew.html`, add `<meta name="tavern-engine-origin" content="https://ai.codey.info">`.
+7. **Enable HTTPS Remote Ops API & MCP (`ai-ops.service`)** *(optional, recommended — no SSH keys required)*:
+   - Generate a 256-bit `TACHOS_OPS_TOKEN` (`openssl rand -hex 32`) into `/srv/ai/env/ai-ops.env` (`aiops:aiops`, `chmod 600`).
+   - Run `sudo bash /srv/ai/repos/tachos/deploy/vps/scripts/install-systemd.sh && sudo systemctl enable --now ai-ops.service`.
+   - Exposes allowlisted `GET/POST https://ai.tachos.co.uk/ops/v1/*` and Streamable HTTP MCP at `https://ai.tachos.co.uk/ops/mcp` over SSL/TLS (`Authorization: Bearer <TACHOS_OPS_TOKEN>`).
