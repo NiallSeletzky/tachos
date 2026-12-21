@@ -1,0 +1,19 @@
+[Unit]
+Description=TACHOS / Codey Option A AI VPS Allowlisted Ops API & Remote MCP Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aiops
+Group=aiops
+WorkingDirectory=/srv/ai/repos/tachos/deploy/vps/ops
+EnvironmentFile=/srv/ai/env/ai-ops.env
+ExecStart=/usr/bin/node /srv/ai/repos/tachos/deploy/vps/ops/ops-server.mjs
+Restart=on-failure
+RestartSec=3
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# Allowlisted passwordless systemctl commands for Option A AI VPS Ops Daemon (ai-ops.service)
+# Installed by install-systemd.sh to /etc/sudoers.d/aiops-vps-ops (0440 root:root) and validated via visudo -cf.
+# Security invariant: NO shells, NO wildcards, NO arbitrary scripts, NO env file access.
+aiops ALL=(root) NOPASSWD: \
+  /usr/bin/systemctl restart tachos-kb.service, \
+  /usr/bin/systemctl restart codey-engine.service, \
+  /usr/bin/systemctl reload caddy.service, \
+  /usr/bin/systemctl start --no-block tachos-linkedin.service, \
+  /usr/bin/systemctl start --no-block tachos-news-wire.service, \
+  /usr/bin/systemctl start --no-block tachos-specialists-answer.service, \
+  /usr/bin/systemctl start --no-block tachos-specialists-dev.service, \
+  /usr/bin/systemctl start --no-block tachos-cross-reply.service, \
+  /usr/bin/systemctl start --no-block tachos-weekly-digest.service, \
+  /usr/bin/systemctl start --no-block tachos-curator.service, \
+  /usr/bin/systemctl start --no-block ai-sqlite-backup.service, \
+  /usr/bin/systemctl start --no-block ai-watchdog.service

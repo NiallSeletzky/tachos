@@ -7,6 +7,7 @@ description: Operating rules for TACHOS LTD — tool/MCP-first deployments, one-
 ## 1. Use All Available Tools & MCPs First
 - Before asking the user to perform manual hosting, cPanel, DNS, or deployment clicks, inspect `<mcp_servers>` and connected plugins and execute everything possible directly.
 - **HostArmada MCP:** When a HostArmada MCP server is loaded in the conversation, use it to inspect, sync, and deploy HostArmada-hosted files (`tachos.co.uk`) instead of asking the user to use cPanel manually.
+- **Option A AI VPS Remote Ops (`ai.tachos.co.uk/ops/*`):** When `$TACHOS_OPS_TOKEN` (scoped to `ai.tachos.co.uk`) or the `tachos-vps-ops` MCP server is available, use `https://ai.tachos.co.uk/ops/v1/*` (or `/ops/mcp`) directly for VPS health checks, logs, deploys (`tachos` / `codey`), service restarts, and jobs instead of asking the user to SSH into `82.38.198.37`.
 - Do **not** attempt direct `curl` calls to `fra1.hostarmada.net:2083` from the remote VM proxy (fails with `400 Bad Request: Port mismatch`).
 - Never touch, overwrite, or delete `/forum/` or the live phpBB database on HostArmada.
 

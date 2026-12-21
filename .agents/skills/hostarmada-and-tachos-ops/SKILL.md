@@ -15,10 +15,15 @@ description: >-
 4. Note: Direct `curl` to `https://fra1.hostarmada.net:2083` from the remote sandbox VM fails with `400 Bad Request: Port mismatch`; always prefer the HostArmada MCP.
 
 ## 2. Option A AI Operations VPS (`82.38.198.37`)
-- Hosts `https://ai.tachos.co.uk` (`tachos-kb.service`) and `https://ai.codey.info` (`codey-engine.service`).
-- Standard single-line update for TACHOS (run on VPS as `aiops`):
+- Hosts `https://ai.tachos.co.uk` (`tachos-kb.service`, `ai-ops.service`) and `https://ai.codey.info` (`codey-engine.service`).
+- **Preferred (HTTPS/SSL Remote Ops — no SSH needed):** When `$TACHOS_OPS_TOKEN` is available (proxy-swapped for `ai.tachos.co.uk`) or `tachos-vps-ops` MCP (`https://ai.tachos.co.uk/ops/mcp`) is connected, call the allowlisted HTTPS Ops API directly:
+  - Health: `curl -fsS -H "Authorization: Bearer $TACHOS_OPS_TOKEN" https://ai.tachos.co.uk/ops/v1/health`
+  - Deploy (`tachos` | `codey` | `all`): `curl -fsS -X POST -H "Authorization: Bearer $TACHOS_OPS_TOKEN" -H "Content-Type: application/json" -d '{"target":"tachos"}' https://ai.tachos.co.uk/ops/v1/deploy`
+  - Logs: `curl -fsS -H "Authorization: Bearer $TACHOS_OPS_TOKEN" "https://ai.tachos.co.uk/ops/v1/logs?unit=tachos-kb.service&lines=80"`
+  - Restart / Run job / Watchdog: `POST /ops/v1/restart`, `POST /ops/v1/run-job`, `POST /ops/v1/watchdog`
+- **Fallback (SSH on VPS as `root` when modifying systemd/sudoers/Caddyfile):**
   ```bash
-  /srv/ai/scripts/deploy.sh tachos && sudo bash /srv/ai/repos/tachos/deploy/vps/scripts/install-systemd.sh && sudo systemctl enable --now tachos-linkedin.timer
+  sudo -u aiops git -C /srv/ai/repos/tachos pull --ff-only origin main && sudo -u aiops npm --prefix /srv/ai/repos/tachos/kb test && bash /srv/ai/repos/tachos/deploy/vps/scripts/install-systemd.sh && systemctl restart tachos-kb.service
   ```
 - Verify live Operator Console update from any host by checking `https://ai.tachos.co.uk/kb/admin`.
 
