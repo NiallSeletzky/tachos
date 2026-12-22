@@ -1,11 +1,34 @@
 #!/usr/bin/env bash
-# Self-healing VPS watchdog & self-test script for 82.38.198.37.
-# Checks loopback + public HTTPS status, auto-restarts an unresponsive Node service once,
-# checks SQLite integrity, disk usage, and failed systemd units.
+# Self-healing role-aware VPS watchdog & self-test script for Spark (public edge) and Flux (private hub).
+# Checks loopback + public HTTPS status for services assigned to this host, auto-restarts once,
+# checks SQLite integrity across present databases, disk usage, and failed systemd units.
 set -euo pipefail
 
 SELF_TEST="${1:-}"
 FAIL=0
+
+detect_role() {
+  local role="${OPS_HOST_ROLE:-auto}"
+  if [ "${role}" = "flux" ] || [ "${role}" = "spark" ] || [ "${role}" = "all" ]; then
+    echo "${role}"
+    return
+  fi
+  local orch_active=0
+  local pub_active=0
+  systemctl is-active --quiet orchestrator.service && orch_active=1
+  if systemctl is-active --quiet tachos-kb.service || systemctl is-active --quiet codey-engine.service; then
+    pub_active=1
+  fi
+  if [ "${orch_active}" -eq 1 ] && [ "${pub_active}" -eq 0 ]; then
+    echo "flux"
+  elif [ "${pub_active}" -eq 1 ] && [ "${orch_active}" -eq 0 ]; then
+    echo "spark"
+  else
+    echo "all"
+  fi
+}
+
+ROLE=$(detect_role)
 
 check_and_heal() {
   local name="$1"
@@ -25,20 +48,36 @@ check_and_heal() {
   FAIL=1
 }
 
-check_and_heal "tachos-kb (loopback)" "http://127.0.0.1:3100/kb/api/v1/status" "tachos-kb.service"
-check_and_heal "codey-engine (loopback)" "http://127.0.0.1:4180/engine/api/v1/status" "codey-engine.service"
+if [ "${ROLE}" = "spark" ] || [ "${ROLE}" = "all" ]; then
+  check_and_heal "tachos-kb (loopback)" "http://127.0.0.1:3100/kb/api/v1/status" "tachos-kb.service"
+  check_and_heal "codey-engine (loopback)" "http://127.0.0.1:4180/engine/api/v1/status" "codey-engine.service"
 
-if ! curl -fsS --max-time 10 "https://ai.tachos.co.uk/kb/api/v1/status" >/dev/null 2>&1; then
-  echo "ALERT: public HTTPS check failed for https://ai.tachos.co.uk/kb/api/v1/status" >&2
-  FAIL=1
-fi
-if ! curl -fsS --max-time 10 "https://ai.codey.info/engine/api/v1/status" >/dev/null 2>&1; then
-  echo "ALERT: public HTTPS check failed for https://ai.codey.info/engine/api/v1/status" >&2
-  FAIL=1
+  if ! curl -fsS --max-time 10 "https://ai.tachos.co.uk/kb/api/v1/status" >/dev/null 2>&1; then
+    echo "ALERT: public HTTPS check failed for https://ai.tachos.co.uk/kb/api/v1/status" >&2
+    FAIL=1
+  fi
+  if ! curl -fsS --max-time 10 "https://ai.codey.info/engine/api/v1/status" >/dev/null 2>&1; then
+    echo "ALERT: public HTTPS check failed for https://ai.codey.info/engine/api/v1/status" >&2
+    FAIL=1
+  fi
 fi
 
-# SQLite quick integrity check
-for db in /srv/ai/data/tachos-kb/tachos-kb.sqlite /srv/ai/data/codey-engine/tavern.db; do
+if [ "${ROLE}" = "flux" ] || [ "${ROLE}" = "all" ]; then
+  check_and_heal "orchestrator (loopback)" "http://127.0.0.1:3200/api/v1/ping" "orchestrator.service"
+  if ! curl -fsS --max-time 10 "https://hub.tachos.co.uk/api/v1/ping" >/dev/null 2>&1; then
+    echo "ALERT: public HTTPS check failed for https://hub.tachos.co.uk/api/v1/ping" >&2
+    FAIL=1
+  fi
+fi
+
+# SQLite quick integrity check across all present databases
+for db in \
+  /srv/ai/data/tachos-kb/tachos-kb.sqlite \
+  /srv/ai/data/codey-engine/tavern.db \
+  /srv/ai/data/orchestrator/orchestrator.db \
+  /srv/ai/data/orchestrator/health.db \
+  /srv/ai/data/orchestrator/invest.db
+do
   if [ -f "${db}" ]; then
     RES=$(sqlite3 "${db}" "PRAGMA quick_check;" 2>&1 || true)
     if [ "${RES}" != "ok" ]; then
@@ -55,7 +94,7 @@ if [ "${DISK_PCT:-0}" -ge 85 ]; then
   FAIL=1
 fi
 
-FAILED_UNITS=$(systemctl --failed --no-legend 'tachos-*' 'codey-*' 'ai-*' || true)
+FAILED_UNITS=$(systemctl --failed --no-legend 'tachos-*' 'codey-*' 'orchestrator-*' 'ai-*' || true)
 if [ -n "${FAILED_UNITS}" ]; then
   echo "ALERT: failed systemd units detected:" >&2
   echo "${FAILED_UNITS}" >&2
@@ -63,9 +102,9 @@ if [ -n "${FAILED_UNITS}" ]; then
 fi
 
 if [ "${SELF_TEST}" = "--self-test" ]; then
-  echo "=== Self-Test Summary ==="
+  echo "=== Self-Test Summary (role=${ROLE}) ==="
   echo "Disk usage: ${DISK_PCT}%"
-  systemctl list-timers --all 'tachos-*' 'codey-*' 'ai-*' --no-pager || true
+  systemctl list-timers --all 'tachos-*' 'codey-*' 'orchestrator-*' 'ai-*' --no-pager || true
 fi
 
 exit "${FAIL}"

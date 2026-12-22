@@ -13,5 +13,7 @@ aiops ALL=(root) NOPASSWD: \
   /usr/bin/systemctl start --no-block tachos-cross-reply.service, \
   /usr/bin/systemctl start --no-block tachos-weekly-digest.service, \
   /usr/bin/systemctl start --no-block tachos-curator.service, \
+  /usr/bin/systemctl start --no-block orchestrator-drive-sync.service, \
+  /usr/bin/systemctl start --no-block orchestrator-autonomy.service, \
   /usr/bin/systemctl start --no-block ai-sqlite-backup.service, \
   /usr/bin/systemctl start --no-block ai-watchdog.service
