@@ -30,6 +30,8 @@ export const ALLOWED_JOB_UNITS = Object.freeze([
   'tachos-cross-reply.service',
   'tachos-weekly-digest.service',
   'tachos-curator.service',
+  'orchestrator-drive-sync.service',
+  'orchestrator-autonomy.service',
   'ai-sqlite-backup.service',
   'ai-watchdog.service'
 ]);
@@ -58,6 +60,10 @@ export const ALLOWED_LOG_UNITS = Object.freeze([
   'codey-tavern-tick.service',
   'codey-tavern-tick.timer',
   'orchestrator.service',
+  'orchestrator-drive-sync.service',
+  'orchestrator-drive-sync.timer',
+  'orchestrator-autonomy.service',
+  'orchestrator-autonomy.timer',
   'ai-ops.service',
   'ai-sqlite-backup.service',
   'ai-sqlite-backup.timer',
@@ -159,12 +165,24 @@ export class OpsValidationError extends Error {
   }
 }
 
+export function resolveHostRole(configuredRole = 'auto', services = {}) {
+  const clean = String(configuredRole || 'auto').trim().toLowerCase();
+  if (clean === 'flux' || clean === 'spark' || clean === 'all') return clean;
+  const orchActive = services['orchestrator.service'] === 'active';
+  const publicActive =
+    services['tachos-kb.service'] === 'active' || services['codey-engine.service'] === 'active';
+  if (orchActive && !publicActive) return 'flux';
+  if (publicActive && !orchActive) return 'spark';
+  return 'all';
+}
+
 export function createOpsController(options = {}) {
   const runCmd = options.runCmd || defaultRunCmd;
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const repos = options.repos || DEFAULT_REPO_CONFIG;
   const watchdogScript = options.watchdogScript || '/srv/ai/scripts/watchdog.sh';
   const caddyfilePath = options.caddyfilePath || '/etc/caddy/Caddyfile';
+  const configuredHostRole = options.hostRole ?? process.env.OPS_HOST_ROLE ?? 'auto';
   const sleepMs = Number.isFinite(options.sleepMs) ? options.sleepMs : 1500;
 
   let deployLock = null;
@@ -267,16 +285,20 @@ export function createOpsController(options = {}) {
   }
 
   async function getHealth() {
-    const [tachosProbe, codeyProbe, tachosGit, codeyGit, disk, failedRes, coreStates] =
+    const [tachosProbe, codeyProbe, orchProbe, tachosGit, codeyGit, orchGit, disk, failedRes, coreStates] =
       await Promise.all([
         probeHttpJson(repos.tachos.healthUrl),
         probeHttpJson(repos.codey.healthUrl),
+        repos.orchestrator ? probeHttpJson(repos.orchestrator.healthUrl) : Promise.resolve(null),
         getRepoInfo(repos.tachos),
         getRepoInfo(repos.codey),
+        repos.orchestrator ? getRepoInfo(repos.orchestrator) : Promise.resolve(null),
         getDiskUsage(),
-        runCmd('/usr/bin/systemctl', ['--failed', '--no-legend', 'tachos-*', 'codey-*', 'ai-*'], {
-          timeoutMs: 8000
-        }),
+        runCmd(
+          '/usr/bin/systemctl',
+          ['--failed', '--no-legend', 'tachos-*', 'codey-*', 'orchestrator-*', 'ai-*'],
+          { timeoutMs: 8000 }
+        ),
         Promise.all(
           CORE_SERVICES.map(async (unit) => [unit, await getUnitState(unit)])
         )
@@ -288,14 +310,31 @@ export function createOpsController(options = {}) {
       .filter(Boolean);
 
     const services = Object.fromEntries(coreStates);
-    const overallOk =
-      tachosProbe.healthy &&
-      codeyProbe.healthy &&
-      failedUnits.length === 0 &&
-      (disk.usedPercent === null || disk.usedPercent < 90);
+    const hostRole = resolveHostRole(configuredHostRole, services);
+    const diskOk = disk.usedPercent === null || disk.usedPercent < 90;
+    const endpointsHealthy =
+      hostRole === 'flux'
+        ? Boolean(orchProbe?.healthy)
+        : hostRole === 'spark'
+          ? tachosProbe.healthy && codeyProbe.healthy
+          : tachosProbe.healthy && codeyProbe.healthy && (!orchProbe || orchProbe.healthy);
+
+    const overallOk = endpointsHealthy && failedUnits.length === 0 && diskOk;
+
+    const endpoints = {
+      tachos: tachosProbe,
+      codey: codeyProbe,
+      ...(orchProbe ? { orchestrator: orchProbe } : {})
+    };
+    const repoMap = {
+      tachos: tachosGit,
+      codey: codeyGit,
+      ...(orchGit ? { orchestrator: orchGit } : {})
+    };
 
     return {
       ok: overallOk,
+      hostRole,
       checkedAt: new Date().toISOString(),
       host: {
         hostname: os.hostname(),
@@ -308,14 +347,8 @@ export function createOpsController(options = {}) {
         disk
       },
       services,
-      endpoints: {
-        tachos: tachosProbe,
-        codey: codeyProbe
-      },
-      repos: {
-        tachos: tachosGit,
-        codey: codeyGit
-      },
+      endpoints,
+      repos: repoMap,
       failedUnits,
       deployInProgress: deployLock ? { target: deployLock.target, startedAt: deployLock.startedAt } : null
     };
@@ -331,7 +364,7 @@ export function createOpsController(options = {}) {
       ),
       runCmd(
         '/usr/bin/systemctl',
-        ['list-timers', '--all', '--no-pager', '--no-legend', 'tachos-*', 'codey-*', 'ai-*'],
+        ['list-timers', '--all', '--no-pager', '--no-legend', 'tachos-*', 'codey-*', 'orchestrator-*', 'ai-*'],
         { timeoutMs: 8000 }
       )
     ]);

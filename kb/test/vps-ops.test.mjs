@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -9,7 +10,8 @@ import {
   ALLOWED_LOG_UNITS,
   ALLOWED_RESTART_UNITS,
   createOpsController,
-  redactSecrets
+  redactSecrets,
+  resolveHostRole
 } from '../../deploy/vps/ops/ops-actions.mjs';
 import {
   OPS_MCP_PROTOCOL_VERSION,
@@ -17,6 +19,11 @@ import {
   createOpsServer,
   verifyBearerToken
 } from '../../deploy/vps/ops/ops-server.mjs';
+import {
+  DEFAULT_BACKUP_DRIVE_FOLDER_ID,
+  isEncryptedBackupFile,
+  uploadEncryptedBackup
+} from '../../deploy/vps/scripts/upload-backup-drive.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -411,5 +418,128 @@ test('VPS deploy configs (Caddyfile, sudoers, systemd, install-systemd.sh) maint
   assert.ok(ALLOWED_RESTART_UNITS.includes('orchestrator.service'));
   assert.ok(ALLOWED_RESTART_UNITS.includes('caddy.service'));
   assert.ok(ALLOWED_LOG_UNITS.includes('orchestrator.service'));
+  assert.ok(ALLOWED_LOG_UNITS.includes('orchestrator-drive-sync.timer'));
+  assert.ok(ALLOWED_LOG_UNITS.includes('orchestrator-autonomy.timer'));
+  assert.ok(ALLOWED_JOB_UNITS.includes('orchestrator-drive-sync.service'));
+  assert.ok(ALLOWED_JOB_UNITS.includes('orchestrator-autonomy.service'));
   assert.ok(ALLOWED_LOG_UNITS.includes('ai-ops.service'));
+});
+
+test('ops controller auto-detects Flux and Spark roles cleanly under security-isolated hosting split', async () => {
+  assert.equal(
+    resolveHostRole('auto', { 'orchestrator.service': 'active', 'tachos-kb.service': 'inactive', 'codey-engine.service': 'inactive' }),
+    'flux'
+  );
+  assert.equal(
+    resolveHostRole('auto', { 'orchestrator.service': 'inactive', 'tachos-kb.service': 'active', 'codey-engine.service': 'active' }),
+    'spark'
+  );
+  assert.equal(resolveHostRole('flux', { 'tachos-kb.service': 'active' }), 'flux');
+
+  // Flux host: only orchestrator.service is active and healthy; tachos-kb/codey-engine live on Spark
+  const fluxDeps = makeFakeDeps();
+  const fluxCtrl = createOpsController({
+    sleepMs: 0,
+    runCmd: async (bin, args) => {
+      if (bin === '/usr/bin/systemctl' && args[0] === 'is-active') {
+        const unit = args[1];
+        const active = unit === 'orchestrator.service' || unit === 'caddy.service' || unit === 'ai-ops.service';
+        return { ok: active, code: active ? 0 : 3, stdout: active ? 'active\n' : 'inactive\n', stderr: '' };
+      }
+      return fluxDeps.runCmd(bin, args);
+    },
+    fetchImpl: async (url) => {
+      if (url.includes('3200')) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, service: 'tachos-central-orchestrator' }) };
+      }
+      throw new Error('fetch failed');
+    }
+  });
+
+  const fluxHealth = await fluxCtrl.getHealth();
+  assert.equal(fluxHealth.hostRole, 'flux');
+  assert.equal(fluxHealth.ok, true);
+  assert.equal(fluxHealth.endpoints.orchestrator.healthy, true);
+  assert.equal(fluxHealth.endpoints.tachos.healthy, false);
+
+  // Spark host: tachos-kb & codey-engine are active and healthy; orchestrator lives on Flux
+  const sparkCtrl = createOpsController({
+    sleepMs: 0,
+    runCmd: async (bin, args) => {
+      if (bin === '/usr/bin/systemctl' && args[0] === 'is-active') {
+        const unit = args[1];
+        const active = unit !== 'orchestrator.service';
+        return { ok: active, code: active ? 0 : 3, stdout: active ? 'active\n' : 'inactive\n', stderr: '' };
+      }
+      return fluxDeps.runCmd(bin, args);
+    },
+    fetchImpl: async (url) => {
+      if (url.includes('3200')) throw new Error('fetch failed');
+      return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', service: 'public' }) };
+    }
+  });
+
+  const sparkHealth = await sparkCtrl.getHealth();
+  assert.equal(sparkHealth.hostRole, 'spark');
+  assert.equal(sparkHealth.ok, true);
+  assert.equal(sparkHealth.endpoints.tachos.healthy, true);
+  assert.equal(sparkHealth.endpoints.codey.healthy, true);
+  assert.equal(sparkHealth.endpoints.orchestrator.healthy, false);
+});
+
+test('upload-backup-drive.mjs enforces encrypted-only files and uploads via Service Account JWT', async (t) => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+
+  assert.equal(isEncryptedBackupFile('/srv/ai/backups/flux-20261222.tar.gz.enc'), true);
+  assert.equal(isEncryptedBackupFile('/srv/ai/backups/flux-20261222.tar.gz.age'), true);
+  assert.equal(isEncryptedBackupFile('/srv/ai/backups/health.db'), false);
+  assert.equal(isEncryptedBackupFile('/srv/ai/backups/snapshot.tar.gz'), false);
+
+  await assert.rejects(
+    () =>
+      uploadEncryptedBackup({
+        filePath: '/tmp/health.db',
+        saCredentials: { client_email: 'sa@example.iam.gserviceaccount.com', private_key: pem }
+      }),
+    /Refusing to upload unencrypted backup/i
+  );
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tachos-backup-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const encFile = path.join(dir, 'flux-20261222T180000Z.tar.gz.enc');
+  fs.writeFileSync(encFile, Buffer.from('Salted__fake_ciphertext_bytes'));
+
+  const seenUrls = [];
+  const res = await uploadEncryptedBackup({
+    filePath: encFile,
+    folderId: DEFAULT_BACKUP_DRIVE_FOLDER_ID,
+    saCredentials: { client_email: 'sa@example.iam.gserviceaccount.com', private_key: pem },
+    fetchImpl: async (url, init = {}) => {
+      seenUrls.push({ url: String(url), method: init.method || 'GET' });
+      if (String(url).includes('oauth2.googleapis.com/token')) {
+        return { ok: true, status: 200, json: async () => ({ access_token: 'mock-access-token' }) };
+      }
+      if (String(url).includes('/upload/drive/v3/files')) {
+        return { ok: true, status: 200, json: async () => ({ id: 'drive-file-123', name: path.basename(encFile) }) };
+      }
+      if (String(url).includes('/drive/v3/files?q=')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ files: [{ id: 'old-enc-1', name: 'flux-old.tar.gz.enc' }, { id: 'skip-txt', name: 'README.txt' }] })
+        };
+      }
+      if (String(url).includes('/drive/v3/files/old-enc-1') && init.method === 'DELETE') {
+        return { ok: true, status: 204, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.id, 'drive-file-123');
+  assert.equal(res.prunedOldBackups, 1);
+  assert.equal(seenUrls.some((u) => u.url.includes('skip-txt')), false);
 });

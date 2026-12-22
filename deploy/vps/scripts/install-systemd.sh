@@ -10,10 +10,12 @@ fi
 
 TACHOS_VPS="/srv/ai/repos/tachos/deploy/vps"
 CODEY_VPS="/srv/ai/repos/codey.info/deploy/vps"
+ORCH_DEPLOY="/srv/ai/repos/orchestrator/deploy"
 
 echo "==> Installing ops scripts to /srv/ai/scripts/"
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/deploy.sh" /srv/ai/scripts/deploy.sh
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/backup-sqlite.sh" /srv/ai/scripts/backup-sqlite.sh
+install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/upload-backup-drive.mjs" /srv/ai/scripts/upload-backup-drive.mjs
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/watchdog.sh" /srv/ai/scripts/watchdog.sh
 install -m 750 -o aiops -g aiops "${TACHOS_VPS}/scripts/deploy-hostarmada.sh" /srv/ai/scripts/deploy-hostarmada.sh
 
@@ -23,6 +25,10 @@ install -m 644 "${TACHOS_VPS}"/systemd/*.timer /etc/systemd/system/
 if [ -d "${CODEY_VPS}/systemd" ]; then
   install -m 644 "${CODEY_VPS}"/systemd/*.service /etc/systemd/system/
   install -m 644 "${CODEY_VPS}"/systemd/*.timer /etc/systemd/system/
+fi
+if [ -d "${ORCH_DEPLOY}" ]; then
+  install -m 644 "${ORCH_DEPLOY}"/*.service /etc/systemd/system/
+  install -m 644 "${ORCH_DEPLOY}"/*.timer /etc/systemd/system/
 fi
 
 echo "==> Ensuring aiops has read-only journald access (systemd-journal group)"
