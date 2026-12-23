@@ -33,7 +33,8 @@ export const NEWS_WIRE_SPECIALIST = Object.freeze({
 
 export const NEWS_WIRE_FEEDS = Object.freeze([
   { id: 'dcd-news', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' },
-  { id: 'lightwave-news', name: 'Lightwave Online', url: 'https://www.lightwaveonline.com/rss' },
+  { id: 'dck-news', name: 'Data Center Knowledge', url: 'https://www.datacenterknowledge.com/rss.xml' },
+  { id: 'capacity-news', name: 'Capacity Media', url: 'https://www.capacitymedia.com/rss' },
   { id: 'apnic-news', name: 'APNIC Blog', url: 'https://blog.apnic.net/feed/' },
   { id: 'cloudflare-news', name: 'Cloudflare Blog', url: 'https://blog.cloudflare.com/rss/' },
   { id: 'cisco-dc-news', name: 'Cisco Data Center Blog', url: 'https://blogs.cisco.com/datacenter/feed' },
@@ -55,6 +56,15 @@ const SPONSORED_PATTERNS = [
   /\/advertorial\//i,
   /\b(?:serve\s+more\s+shoppers|retail\s+ai\s+assistant|e-?commerce\s+shoppers?|geforce\s+rtx|gaming\s+gpu)\b/i
 ];
+
+export const DC_BUILDOUT_KEYWORDS = Object.freeze([
+  'build-out', 'buildout', 'breaks ground', 'groundbreaking', 'campus', 'new facility',
+  'launches facility', 'expansion', 'construction', 'hyperscale', 'hyperscaler',
+  'megawatt', 'gigawatt', 'mw', 'gw', 'substation', 'power grid', 'grid connection',
+  'liquid cooling', 'direct-to-chip', 'ai factory', 'gigafactory', 'colocation',
+  'planning permission', 'subsea cable', 'fibre backbone', 'fiber backbone', 'commissioning',
+  'data centre', 'data center', 'datacenter'
+]);
 
 const INDUSTRY_NEWS_KEYWORDS = [
   'acquire', 'acquires', 'acquisition', 'stake', 'snap up', 'merger', 'joint venture',
@@ -310,22 +320,27 @@ export async function fetchNewsWireCandidates({
     seenUrls.add(item.url);
     const sponsorCheck = isSponsoredOrNoise(item);
     if (sponsorCheck.skip) continue;
-    const scoreObj = scoreKeywordHits(`${item.title} ${item.summary}`, INDUSTRY_NEWS_KEYWORDS);
-    const techObj = scoreKeywordHits(`${item.title} ${item.summary}`, TECHNICAL_DEEP_KEYWORDS);
-    const combinedScore = scoreObj.score + techObj.score;
+    const text = `${item.title} ${item.summary}`;
+    const scoreObj = scoreKeywordHits(text, INDUSTRY_NEWS_KEYWORDS);
+    const techObj = scoreKeywordHits(text, TECHNICAL_DEEP_KEYWORDS);
+    const baseScore = scoreObj.score + techObj.score;
+    const buildoutObj = scoreKeywordHits(text, DC_BUILDOUT_KEYWORDS);
+    const combinedScore = baseScore > 0 ? baseScore + buildoutObj.score * 2 : 0;
     if (combinedScore > 0) {
       candidates.push({
         ...item,
         newsScore: scoreObj.score,
         techScore: techObj.score,
+        buildoutScore: buildoutObj.score,
         relevanceScore: combinedScore,
-        matchedKeywords: [...new Set([...scoreObj.matched, ...techObj.matched])].slice(0, 6)
+        matchedKeywords: [...new Set([...buildoutObj.matched, ...scoreObj.matched, ...techObj.matched])].slice(0, 6)
       });
     }
   }
 
   candidates.sort((a, b) => {
     if (b.relevanceScore !== a.relevanceScore) return b.relevanceScore - a.relevanceScore;
+    if (b.buildoutScore !== a.buildoutScore) return b.buildoutScore - a.buildoutScore;
     return String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''));
   });
 

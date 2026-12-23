@@ -1,8 +1,8 @@
 [Unit]
-Description=Run TACHOS Industry News & Telecoms Wire 3x daily
+Description=Run TACHOS Daily Data-Centre Build-Out News Sweep once daily at 07:30 UTC
 
 [Timer]
-OnCalendar=*-*-* 07,13,19:30:00
+OnCalendar=*-*-* 07:30:00
 RandomizedDelaySec=120
 Persistent=true
 

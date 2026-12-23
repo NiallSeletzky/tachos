@@ -1,9 +1,9 @@
 [Unit]
-Description=Run TACHOS LinkedIn Editorial Agent Mon/Wed/Fri at 08:30 UTC
+Description=Run TACHOS LinkedIn Editorial Agent daily at 08:00 UTC
 
 [Timer]
-OnCalendar=Mon,Wed,Fri *-*-* 08:30:00
-RandomizedDelaySec=300
+OnCalendar=*-*-* 08:00:00
+RandomizedDelaySec=180
 Persistent=true
 
 [Install]

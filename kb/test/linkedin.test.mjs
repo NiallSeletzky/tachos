@@ -16,6 +16,7 @@ import {
 } from '../linkedin-client.mjs';
 import {
   seedLaunchPack,
+  selectNextLinkedInCandidate,
   runLinkedInPublisher,
   publishQueuedLinkedInPost
 } from '../agents/linkedin-publisher.mjs';
@@ -342,11 +343,35 @@ test('Site compliance page, LinkedIn cross-links, exact-pixel social PNGs, .cpan
   const sitemap = fs.readFileSync(path.join(REPO_ROOT, 'sitemap.xml'), 'utf8');
   assert.match(sitemap, /https:\/\/tachos\.co\.uk\/privacy\.html/);
 
-  // Hardened systemd service & timer
+  // Hardened systemd service & timer (daily 07:30 news pick -> daily 08:00 LinkedIn share)
   const svc = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd/tachos-linkedin.service'), 'utf8');
   const timer = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd/tachos-linkedin.timer'), 'utf8');
+  const newsSvc = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd/tachos-news-wire.service'), 'utf8');
+  const newsTimer = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd/tachos-news-wire.timer'), 'utf8');
   assert.match(svc, /ProtectSystem=strict/);
   assert.match(svc, /PrivateTmp=true/);
   assert.match(svc, /linkedin-publisher\.mjs/);
-  assert.match(timer, /OnCalendar=/);
+  assert.match(timer, /OnCalendar=\*-\*-\* 08:00:00/);
+  assert.match(newsSvc, /--mode news --max-news 1/);
+  assert.match(newsTimer, /OnCalendar=\*-\*-\* 07:30:00/);
+
+  // Daily News Wire item is prioritised ahead of static briefings on disk
+  const store = createStore({ dbPath: ':memory:' });
+  try {
+    store.upsertNewsWireItem({
+      slug: 'daily-slough-buildout',
+      category: 'news',
+      title: 'Slough 120MW Data Centre Campus Breaks Ground',
+      summary: 'New hyperscale build-out with dedicated 132kV substation.',
+      body: 'Key build-out milestone for UK data centre capacity.',
+      sourceName: 'Data Center Knowledge',
+      sourceUrl: 'https://example.com/slough-120mw-buildout',
+      status: 'published'
+    });
+    const next = selectNextLinkedInCandidate(store, { repoRoot: REPO_ROOT });
+    assert.equal(next.sourceType, 'news_wire');
+    assert.equal(next.sourceRef, 'news:daily-slough-buildout');
+  } finally {
+    store.close();
+  }
 });

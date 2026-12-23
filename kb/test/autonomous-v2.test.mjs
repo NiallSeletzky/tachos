@@ -11,7 +11,12 @@ import { createTachosKbServer } from '../server.mjs';
 import { createPhpbbClient } from '../phpbb-bridge.mjs';
 import { writeNewsBriefing } from '../llm.mjs';
 import { SPECIALIST_ROSTER } from '../agents/specialists.mjs';
-import { isSponsoredOrNoise, classifyEditorialItem } from '../agents/newsroom.mjs';
+import {
+  NEWS_WIRE_FEEDS,
+  isSponsoredOrNoise,
+  classifyEditorialItem,
+  fetchNewsWireCandidates
+} from '../agents/newsroom.mjs';
 import { runSpecialistFleet } from '../agents/specialist-fleet.mjs';
 import {
   renderBriefingHtml,
@@ -386,3 +391,46 @@ test('Tier-2 Webmaster Agent enforces DEC-003 Tachitude validation, generates st
   assert.match(sitemap, /https:\/\/tachos\.co\.uk\/briefings\/uk-colocation-grid-update\.html/);
   assert.equal(mergeSitemapUrls(sitemap, ['https://tachos.co.uk/briefings/uk-colocation-grid-update.html']), sitemap.trim());
 });
+
+test('Daily News Wire replaces dead Lightwave feed and ranks data-centre build-outs above generic stories', async () => {
+  assert.equal(
+    NEWS_WIRE_FEEDS.some((f) => /lightwaveonline\.com\/rss/i.test(f.url)),
+    false,
+    'Dead Lightwave Online 404 feed must not remain in NEWS_WIRE_FEEDS'
+  );
+  assert.ok(NEWS_WIRE_FEEDS.some((f) => f.id === 'dck-news'));
+  assert.ok(NEWS_WIRE_FEEDS.some((f) => f.id === 'capacity-news'));
+
+  const mockRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+    <item>
+      <title>Regional telco announces quarterly earnings call</title>
+      <link>https://example.com/telco-earnings</link>
+      <description>A regional telecom operator shares standard corporate investor updates.</description>
+      <pubDate>Wed, 23 Dec 2026 07:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>London bakery announces weekend pastry menu in UK</title>
+      <link>https://example.com/london-bakery</link>
+      <description>A local cafe in London adds sourdough croissants across the UK.</description>
+      <pubDate>Wed, 23 Dec 2026 07:15:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Hyperscaler breaks ground on 120MW Slough data centre campus with liquid cooling and new substation</title>
+      <link>https://example.com/slough-buildout</link>
+      <description>UK data centre build-out expands hyperscale colocation capacity with direct-to-chip liquid cooling and fibre backbone commissioning.</description>
+      <pubDate>Wed, 23 Dec 2026 06:30:00 GMT</pubDate>
+    </item>
+  </channel></rss>`;
+
+  const res = await fetchNewsWireCandidates({
+    feeds: [{ id: 'mock-dc', name: 'Mock DC', url: 'https://example.com/rss' }],
+    includeHackerNews: false,
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => mockRss })
+  });
+
+  assert.equal(res.items.length, 2);
+  assert.equal(res.items[0].url, 'https://example.com/slough-buildout');
+  assert.equal(res.items.some((i) => i.url === 'https://example.com/london-bakery'), false);
+  assert.ok(res.items[0].buildoutScore > res.items[1].buildoutScore);
+});
+

@@ -25,16 +25,17 @@ const __dirname = path.dirname(__filename);
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 const LINKEDIN_SYSTEM_PROMPT = [
-  'You are the technical editorial desk for TACHOS LTD (UK Companies House no. 17459934), a UK & European data-centre and network infrastructure delivery company.',
-  'Write a crisp, high-credibility B2B LinkedIn Company Page post in British English (data centres, fibre, standardisation, handover).',
+  'You are the daily technical editorial desk for TACHOS LTD (UK Companies House no. 17459934), a UK & European data-centre build-out and network infrastructure delivery company.',
+  'Write a brief, high-credibility B2B LinkedIn Company Page post in British English (data centres, fibre, standardisation, handover) with a subtle touch of dry engineering humour — sharp, human, and professional, never stiff corporate jargon or gimmicky memes.',
   'Rules:',
-  '- Start with a punchy 1-line engineering observation or problem statement (under 140 characters).',
-  '- Follow with 3 to 5 concise, practical bullet points grounded strictly in the provided source context.',
+  '- Start with a punchy 1-line data-centre build-out or network observation (under 140 characters).',
+  '- Follow with 3 to 4 crisp, practical bullet points grounded strictly in the provided source context.',
+  '- Close with one short, memorable takeaway (a light touch of dry field-engineer wit is welcome if natural).',
   '- Never fabricate metrics, test thresholds, vendor part numbers, or client names.',
   '- NEVER claim formal standards compliance, accreditation, or certification; frame ISO/IEC, IEEE, BICSI, and ASHRAE strictly as working-basis technical references.',
   '- Include the provided canonical URL cleanly near the end.',
-  '- Finish with 4 to 6 relevant hashtags (e.g. #DataCentres #OpticalFibre #NetworkInfrastructure #UKDataCentres).',
-  '- Total length: 700 to 1,500 characters. Plain text only (no Markdown headings or **bold** syntax, since LinkedIn does not render Markdown).'
+  '- Finish with 4 to 5 relevant hashtags (e.g. #DataCentres #DataCentreBuildOut #OpticalFibre #NetworkInfrastructure #UKDataCentres).',
+  '- Total length: 650 to 1,350 characters. Plain text only (no Markdown headings or **bold** syntax, since LinkedIn does not render Markdown).'
 ].join('\n');
 
 export const LAUNCH_KIT_POSTS = Object.freeze([
@@ -256,14 +257,7 @@ export function seedLaunchPack(store) {
 }
 
 export function selectNextLinkedInCandidate(store, { repoRoot = DEFAULT_REPO_ROOT } = {}) {
-  // 1. New technical briefings on disk
-  for (const briefing of discoverBriefings(repoRoot)) {
-    if (!store.hasLinkedInPostForSource(briefing.sourceType, briefing.sourceRef)) {
-      return briefing;
-    }
-  }
-
-  // 2. Latest published News Wire items (news, technical, or digest)
+  // 1. Latest published daily News Wire item first (keeps daily build-out sweep -> LinkedIn in lockstep)
   const newsItems = store.listNewsWireItems({ status: 'published', limit: 20 });
   for (const item of newsItems) {
     const ref = `news:${item.slug}`;
@@ -281,6 +275,13 @@ export function selectNextLinkedInCandidate(store, { repoRoot = DEFAULT_REPO_ROO
         articleTitle: sanitizePlainText(item.title),
         articleDescription: sanitizePlainText(item.summary || '').slice(0, 300)
       };
+    }
+  }
+
+  // 2. New technical briefings on disk
+  for (const briefing of discoverBriefings(repoRoot)) {
+    if (!store.hasLinkedInPostForSource(briefing.sourceType, briefing.sourceRef)) {
+      return briefing;
     }
   }
 
