@@ -59,6 +59,8 @@ export const ALLOWED_LOG_UNITS = Object.freeze([
   'codey-visitors.timer',
   'codey-tavern-tick.service',
   'codey-tavern-tick.timer',
+  'codey-drive-vault.service',
+  'codey-drive-vault.timer',
   'orchestrator.service',
   'orchestrator-drive-sync.service',
   'orchestrator-drive-sync.timer',
@@ -169,10 +171,10 @@ export function resolveHostRole(configuredRole = 'auto', services = {}) {
   const clean = String(configuredRole || 'auto').trim().toLowerCase();
   if (clean === 'flux' || clean === 'spark' || clean === 'all') return clean;
   const orchActive = services['orchestrator.service'] === 'active';
-  const publicActive =
-    services['tachos-kb.service'] === 'active' || services['codey-engine.service'] === 'active';
-  if (orchActive && !publicActive) return 'flux';
-  if (publicActive && !orchActive) return 'spark';
+  const tachosActive = services['tachos-kb.service'] === 'active';
+  const codeyActive = services['codey-engine.service'] === 'active';
+  if (orchActive && !tachosActive) return 'flux';
+  if ((tachosActive || codeyActive) && !orchActive) return 'spark';
   return 'all';
 }
 
@@ -312,11 +314,13 @@ export function createOpsController(options = {}) {
     const services = Object.fromEntries(coreStates);
     const hostRole = resolveHostRole(configuredHostRole, services);
     const diskOk = disk.usedPercent === null || disk.usedPercent < 90;
+    const codeyActiveHere =
+      services['codey-engine.service'] === 'active' || services['codey-engine.service'] === 'activating';
     const endpointsHealthy =
       hostRole === 'flux'
-        ? Boolean(orchProbe?.healthy)
+        ? Boolean(orchProbe?.healthy) && (!codeyActiveHere || codeyProbe.healthy)
         : hostRole === 'spark'
-          ? tachosProbe.healthy && codeyProbe.healthy
+          ? tachosProbe.healthy && (!codeyActiveHere || codeyProbe.healthy)
           : tachosProbe.healthy && codeyProbe.healthy && (!orchProbe || orchProbe.healthy);
 
     const overallOk = endpointsHealthy && failedUnits.length === 0 && diskOk;

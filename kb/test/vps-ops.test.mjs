@@ -485,6 +485,62 @@ test('ops controller auto-detects Flux and Spark roles cleanly under security-is
   assert.equal(sparkHealth.endpoints.tachos.healthy, true);
   assert.equal(sparkHealth.endpoints.codey.healthy, true);
   assert.equal(sparkHealth.endpoints.orchestrator.healthy, false);
+
+  // Refocused split: Spark runs tachos only (codey retired); Flux runs orchestrator + codey (tachos inactive)
+  assert.equal(
+    resolveHostRole('auto', { 'orchestrator.service': 'inactive', 'tachos-kb.service': 'active', 'codey-engine.service': 'inactive' }),
+    'spark'
+  );
+  assert.equal(
+    resolveHostRole('auto', { 'orchestrator.service': 'active', 'tachos-kb.service': 'inactive', 'codey-engine.service': 'active' }),
+    'flux'
+  );
+  assert.ok(ALLOWED_LOG_UNITS.includes('codey-drive-vault.service'));
+  assert.ok(ALLOWED_LOG_UNITS.includes('codey-drive-vault.timer'));
+
+  const sparkTachosOnly = createOpsController({
+    sleepMs: 0,
+    runCmd: async (bin, args) => {
+      if (bin === '/usr/bin/systemctl' && args[0] === 'is-active') {
+        const unit = args[1];
+        const active = unit === 'tachos-kb.service' || unit === 'caddy.service' || unit === 'ai-ops.service';
+        return { ok: active, code: active ? 0 : 3, stdout: active ? 'active\n' : 'inactive\n', stderr: '' };
+      }
+      return fluxDeps.runCmd(bin, args);
+    },
+    fetchImpl: async (url) => {
+      if (url.includes('3100')) return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok' }) };
+      throw new Error('fetch failed');
+    }
+  });
+  const sparkOnlyHealth = await sparkTachosOnly.getHealth();
+  assert.equal(sparkOnlyHealth.hostRole, 'spark');
+  assert.equal(sparkOnlyHealth.ok, true);
+
+  const fluxWithCodey = createOpsController({
+    sleepMs: 0,
+    runCmd: async (bin, args) => {
+      if (bin === '/usr/bin/systemctl' && args[0] === 'is-active') {
+        const unit = args[1];
+        const active =
+          unit === 'orchestrator.service' ||
+          unit === 'codey-engine.service' ||
+          unit === 'caddy.service' ||
+          unit === 'ai-ops.service';
+        return { ok: active, code: active ? 0 : 3, stdout: active ? 'active\n' : 'inactive\n', stderr: '' };
+      }
+      return fluxDeps.runCmd(bin, args);
+    },
+    fetchImpl: async (url) => {
+      if (url.includes('3200') || url.includes('4180')) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok' }) };
+      }
+      throw new Error('fetch failed');
+    }
+  });
+  const fluxWithCodeyHealth = await fluxWithCodey.getHealth();
+  assert.equal(fluxWithCodeyHealth.hostRole, 'flux');
+  assert.equal(fluxWithCodeyHealth.ok, true);
 });
 
 test('upload-backup-drive.mjs enforces encrypted-only files and uploads via Service Account JWT', async (t) => {
