@@ -1,5 +1,5 @@
 [Unit]
-Description=TACHOS Industry News & Telecoms Wire (Board f=11 + Live Website Feed)
+Description=TACHOS Daily Data-Centre Build-Out News Sweep (Board f=11 + Live Website Feed)
 After=network-online.target tachos-kb.service
 
 [Service]
@@ -8,7 +8,7 @@ User=aiops
 Group=aiops
 WorkingDirectory=/srv/ai/repos/tachos/kb
 EnvironmentFile=/srv/ai/env/tachos-kb.env
-ExecStart=/usr/bin/node /srv/ai/repos/tachos/kb/agents/specialist-fleet.mjs --mode news --max-news 2
+ExecStart=/usr/bin/node /srv/ai/repos/tachos/kb/agents/specialist-fleet.mjs --mode news --max-news 1
 TimeoutStartSec=420
 NoNewPrivileges=true
 ProtectSystem=strict
