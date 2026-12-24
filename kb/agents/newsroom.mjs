@@ -54,7 +54,9 @@ const SPONSORED_PATTERNS = [
   /\bdownload\s+(?:the|our)\s+(?:free\s+)?whitepaper\b/i,
   /\/sponsored\//i,
   /\/advertorial\//i,
-  /\b(?:serve\s+more\s+shoppers|retail\s+ai\s+assistant|e-?commerce\s+shoppers?|geforce\s+rtx|gaming\s+gpu)\b/i
+  /\b(?:serve\s+more\s+shoppers|retail\s+ai\s+assistant|e-?commerce\s+shoppers?|geforce\s+rtx|gaming\s+gpu)\b/i,
+  /\b(?:rocket\s+firm|blue\s+origin|space\s+tourism|orbital\s+launch|lunar\s+lander)\b/i,
+  /\b(?:magazine\s+issue\s+\d+\s+out\s+now|out\s+now:\s*the\s+end[\s-]of[\s-]year\s+supplement)\b/i
 ];
 
 export const DC_BUILDOUT_KEYWORDS = Object.freeze([

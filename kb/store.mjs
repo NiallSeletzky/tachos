@@ -1553,6 +1553,21 @@ export class TachosKbStore {
     return docs.slice(0, parsedLimit);
   }
 
+  getDocumentChunks(documentId, { limit = 5 } = {}) {
+    const id = Number(documentId);
+    if (!Number.isFinite(id) || id <= 0) return [];
+    const max = Math.max(1, Math.min(Number(limit) || 5, 25));
+    const rows = this.db
+      .prepare('SELECT id, chunk_index, heading, content FROM kb_chunks WHERE document_id = ? ORDER BY chunk_index ASC LIMIT ?')
+      .all(id, max);
+    return rows.map((row) => ({
+      id: Number(row.id),
+      chunkIndex: Number(row.chunk_index ?? 0),
+      heading: String(row.heading || ''),
+      content: String(row.content || '')
+    }));
+  }
+
   deleteDocument(idOrExternalId) {
     if (idOrExternalId === null || idOrExternalId === undefined || idOrExternalId === '') return false;
     const raw = String(idOrExternalId).trim();
@@ -2190,9 +2205,11 @@ export class TachosKbStore {
     const defaults = {
       autonomyMode: 'autonomous', // 'autonomous' | 'draft' | 'paused'
       newsWireEnabled: true,
+      newsRoundupMode: true,
       technicalDevelopmentsEnabled: true,
+      engineeringDiscussionsEnabled: true,
       crossBotRepliesEnabled: true,
-      maxCrossRepliesPerTopic: 2,
+      maxCrossRepliesPerTopic: 5,
       weeklyDigestEnabled: true,
       webmasterPrEnabled: false,
       linkedinEnabled: true,
@@ -2212,7 +2229,9 @@ export class TachosKbStore {
     const allowedKeys = new Set([
       'autonomyMode',
       'newsWireEnabled',
+      'newsRoundupMode',
       'technicalDevelopmentsEnabled',
+      'engineeringDiscussionsEnabled',
       'crossBotRepliesEnabled',
       'maxCrossRepliesPerTopic',
       'weeklyDigestEnabled',
@@ -2233,7 +2252,7 @@ export class TachosKbStore {
       if (key === 'autonomyMode') {
         if (!['autonomous', 'draft', 'paused'].includes(rawVal)) continue;
       } else if (key === 'maxCrossRepliesPerTopic') {
-        val = Math.max(0, Math.min(Number(rawVal) || 0, 3));
+        val = Math.max(0, Math.min(Number(rawVal) || 0, 6));
       } else if (key === 'monthlyBudgetGbp') {
         val = Math.max(0, Math.min(Number(rawVal) || 25, 1000));
       } else {

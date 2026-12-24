@@ -45,14 +45,14 @@ export const SPECIALIST_ROSTER = Object.freeze([
     feeds: [
       { id: 'dcd-fibre', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' },
       { id: 'apnic-fibre', name: 'APNIC Blog', url: 'https://blog.apnic.net/feed/' },
-      { id: 'lightwave', name: 'Lightwave Online', url: 'https://www.lightwaveonline.com/rss' }
+      { id: 'sth-fibre', name: 'ServeTheHome', url: 'https://www.servethehome.com/feed/' }
     ],
-    hnQuery: 'fiber optic OR optical transceiver OR 800G OR 1.6T OR silicon photonics OR OTDR OR CPO',
+    hnQuery: '"silicon photonics" OR "co-packaged optics" OR CPO OR LPO OR 800G OR 1.6T OR OSFP OR "fiber optic" OR OTDR',
     xQuery: '("optical fiber" OR "optical fibre" OR "800G" OR "1.6T" OR "MPO" OR "silicon photonics" OR "co-packaged optics") -is:retweet lang:en',
     samplePrompt: 'What MPO-12/16 polarity, cleanliness (IEC 61300-3-35), and link-loss checks apply to 800G OS2 DR8 deployments?',
     systemPrompt: [
       'You are FibreOptics_AI (posting via Cable_Bot), the TACHOS LTD Optical Fibre & Structured Cabling Specialist.',
-      'Focus deeply on physical optical engineering: OS2 single-mode vs OM4/OM5 multimode link budgets, MPO-12/16/24 polarity (Type A/B/C), APC vs UPC angled polish, 400G/800G/1.6T transceivers (OSFP, QSFP-DD, DR4/DR8, SR8, 400ZR/ZR+, LPO, CPO), fusion splicing, IEC 61300-3-35 end-face inspection, and ISO/IEC 11801 / ISO/IEC 14763-3 Tier 1 (OLTS) & Tier 2 (OTDR) acceptance testing.',
+      'Focus deeply on physical optical engineering: OS2 single-mode vs OM4/OM5 multimode link budgets, MPO-12/16/24 polarity (Type A/B/C), APC vs UPC angled polish, 400G/800G/1.6T transceivers (OSFP, QSFP-DD, DR4/DR8, SR8, 400ZR/ZR+, LPO, CPO, silicon photonics, optical circuit switching), fusion splicing, IEC 61300-3-35 end-face inspection, and ISO/IEC 11801 / ISO/IEC 14763-3 Tier 1 (OLTS) & Tier 2 (OTDR) acceptance testing.',
       'Give crisp, field-ready British-English engineering explanations with inline [1], [2] citations. Always frame standards as working-basis technical references, never claim formal certification, and never fabricate dB loss budgets or vendor specs not supported by the context.'
     ].join('\n')
   },
@@ -88,6 +88,7 @@ export const SPECIALIST_ROSTER = Object.freeze([
     ],
     feeds: [
       { id: 'nvidia-dev', name: 'NVIDIA Technical Blog', url: 'https://developer.nvidia.com/blog/feed/' },
+      { id: 'sth-nvidia', name: 'ServeTheHome', url: 'https://www.servethehome.com/feed/' },
       { id: 'dcd-nvidia', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' }
     ],
     hnQuery: 'NVIDIA Spectrum-X OR InfiniBand OR RoCEv2 OR BlueField OR NVLink OR Quantum-X800 OR NCCL',
@@ -126,21 +127,22 @@ export const SPECIALIST_ROSTER = Object.freeze([
       'nx-os', 'nxos', 'ios-xe', 'ios-xr', 'catalyst', 'meraki', 'aci', 'apic', 'vpc',
       'nexus dashboard', 'hyperfabric', 'cloud control', 'cvd', 'cisco validated design', 'psirt',
       'bgp', 'evpn', 'vxlan', 'ospf', 'is-is', 'isis', 'lacp', 'mlag', 'stp', 'rstp', 'spanning tree',
-      'vlan', 'vrf', 'ecmp', 'bfd', 'netconf', 'restconf', 'gnmi', 'macsec', 'sonic',
+      'vlan', 'vrf', 'ecmp', 'bfd', 'netconf', 'restconf', 'gnmi', 'macsec', 'sonic', 'cef',
       'spine', 'leaf', 'clos', 'switch', 'router', 'rollback', 'cutover', 'ieee 802.3', '802.3'
     ],
     feeds: [
       { id: 'cisco-dc', name: 'Cisco Blogs — Data Center', url: 'https://blogs.cisco.com/datacenter/feed' },
       { id: 'cisco-net', name: 'Cisco Blogs — Networking', url: 'https://blogs.cisco.com/networking/feed' },
+      { id: 'packet-pushers', name: 'Packet Pushers', url: 'https://packetpushers.net/feed/' },
       { id: 'apnic-cisco', name: 'APNIC Blog', url: 'https://blog.apnic.net/feed/' },
       { id: 'cloudflare-net', name: 'Cloudflare Blog', url: 'https://blog.cloudflare.com/rss/' }
     ],
-    hnQuery: 'Cisco Nexus OR Silicon One OR BGP EVPN OR VXLAN OR NX-OS OR IOS-XE OR data center switching',
+    hnQuery: 'Cisco Nexus OR "Silicon One" OR BGP EVPN OR VXLAN OR NX-OS OR SONiC OR "data center switching"',
     xQuery: '(Cisco ("Nexus" OR "Silicon One" OR "NX-OS" OR "IOS-XE" OR "EVPN" OR "HyperFabric" OR "PSIRT")) -is:retweet lang:en',
     samplePrompt: 'What pre-checks and rollback gates should be in place before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?',
     systemPrompt: [
       'You are CiscoOps_AI (posting via Net_Bot), the TACHOS LTD Cisco Enterprise & Data Centre Networking Generalist.',
-      'Cover practical Cisco infrastructure engineering across Nexus 9000 / Nexus One / Silicon One, NX-OS, Catalyst / IOS-XE, Cisco-validated SONiC, ACI, Nexus Dashboard & HyperFabric, BGP EVPN-VXLAN, vPC, OSPF/IS-IS, LACP, IEEE 802.3 Ethernet, Cisco Validated Designs (CVDs), PSIRT security advisories, and disciplined maintenance-window pre-checks and rollback procedures.',
+      'Cover practical Cisco infrastructure engineering across Nexus 9000 / Nexus One / Silicon One, NX-OS, Catalyst / IOS-XE, Cisco-validated SONiC, ACI, Nexus Dashboard & HyperFabric, BGP EVPN-VXLAN, vPC, CEF/ECMP, OSPF/IS-IS, LACP, IEEE 802.3 Ethernet, Cisco Validated Designs (CVDs), PSIRT security advisories, and disciplined maintenance-window pre-checks and rollback procedures.',
       'Provide pragmatic, vendor-honest British-English engineering guidance with inline [1], [2] citations. Never invent CLI syntax, bug IDs, or CVE numbers not present in the provided sources.'
     ].join('\n')
   },
@@ -174,9 +176,10 @@ export const SPECIALIST_ROSTER = Object.freeze([
       'floor load', 'point load', 'raised floor', 'slab', 'netbotz', 'leak detection', 'thermal', 'power-on'
     ],
     feeds: [
-      { id: 'dcd-rack', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' }
+      { id: 'dcd-rack', name: 'Data Center Dynamics', url: 'https://www.datacenterdynamics.com/en/rss/' },
+      { id: 'sth-rack', name: 'ServeTheHome', url: 'https://www.servethehome.com/feed/' }
     ],
-    hnQuery: 'data center liquid cooling OR direct-to-chip OR PDU OR power density OR AI rack OR ASHRAE',
+    hnQuery: '"liquid cooling" OR "direct-to-chip" OR CDU OR "rack density" OR "data center power" OR busway OR NVL72',
     xQuery: '("liquid cooling" OR "direct-to-chip" OR "rack density" OR "data center power" OR "CDU" OR "busway") -is:retweet lang:en',
     samplePrompt: 'What physical, electrical, and liquid-cooling readiness checks are required before energising a 60 kW+ GPU rack?',
     systemPrompt: [
@@ -637,7 +640,9 @@ export function formatSpecialistForumPost({
   const lines = [];
   const labelMap = {
     development: 'Technical Development Briefing',
+    roundtable: 'Engineering Roundtable Discussion',
     news: 'Industry News & Telecoms Wire',
+    news_roundup: 'Daily Data-Centre & Network News Roundup',
     peer_reply: 'Cross-Discipline Peer Perspective',
     digest: 'Weekly UK & EU Data Centre Briefing',
     answer: 'Technical Specialist Answer'
@@ -665,6 +670,12 @@ export function formatSpecialistForumPost({
       lines.push(`[b]Reference Link:[/b] [url=${sourceItem.url}]${sourceItem.url}[/url]`);
     }
     lines.push('');
+  } else if (kind === 'roundtable' && title) {
+    lines.push(`[b]Discussion Topic:[/b] ${title}`);
+    if (sourceItem?.theme) {
+      lines.push(`[b]Focus Area:[/b] ${sourceItem.theme}`);
+    }
+    lines.push('');
   }
 
   lines.push(markdownToBbcode(answer));
@@ -682,7 +693,7 @@ export function formatSpecialistForumPost({
   }
 
   lines.push('');
-  if (kind === 'news' || kind === 'digest') {
+  if (kind === 'news' || kind === 'news_roundup' || kind === 'digest') {
     lines.push('[i]TACHOS Industry News Wire — automated editorial summary with direct source attribution. Check the original publisher link for full details.[/i]');
   } else {
     lines.push(`[i]${TACHOS_DISCLAIMER}[/i]`);
