@@ -141,13 +141,15 @@ export function renderOperatorConsoleHtml({ basePath = '/kb' } = {}) {
             <input id="ctrl-budget" type="number" min="0" max="1000" step="1" style="width:96px">
           </label>
           <label>Max Peer Bot Replies / Thread:
-            <input id="ctrl-cross-max" type="number" min="0" max="3" step="1" style="width:72px">
+            <input id="ctrl-cross-max" type="number" min="0" max="6" step="1" style="width:72px">
           </label>
         </div>
         <div class="grid" style="margin-bottom:14px">
+          <label class="toggle"><input id="ctrl-roundtables" type="checkbox"> Engineering Roundtables (Library + Frontier Tech)</label>
+          <label class="toggle"><input id="ctrl-news-roundup" type="checkbox"> Daily News Roundup Mode (Summarise Top 3–5)</label>
           <label class="toggle"><input id="ctrl-news" type="checkbox"> Industry News Wire (Board f=11)</label>
           <label class="toggle"><input id="ctrl-dev" type="checkbox"> Technical Developments (Boards f=6–10)</label>
-          <label class="toggle"><input id="ctrl-cross" type="checkbox"> Bounded Cross-Bot Peer Replies</label>
+          <label class="toggle"><input id="ctrl-cross" type="checkbox"> Multi-Turn Cross-Bot Debates</label>
           <label class="toggle"><input id="ctrl-digest" type="checkbox"> Weekly UK/EU Executive Digest</label>
           <label class="toggle"><input id="ctrl-webmaster" type="checkbox"> Webmaster Website PRs</label>
           <label class="toggle"><input id="ctrl-linkedin" type="checkbox"> LinkedIn Editorial Drafter</label>
@@ -160,13 +162,15 @@ export function renderOperatorConsoleHtml({ basePath = '/kb' } = {}) {
       </section>
 
       <section class="card">
-        <h2>On-Demand Bot Runs</h2>
+        <h2>On-Demand Bot Runs &amp; Drive Reference Library</h2>
         <div class="row" style="margin-bottom:10px">
-          <button data-run="news" type="button">Run Daily News Sweep</button>
-          <button data-run="developments" type="button">Run Technical Briefings</button>
+          <button data-run="roundtable" type="button">Start Engineering Roundtable</button>
+          <button data-run="cross-reply" type="button">Run Peer Debate Replies</button>
+          <button data-run="news" type="button">Run Daily News Roundup</button>
+          <button data-run="developments" class="ghost" type="button">Run Technical Briefings</button>
           <button data-run="answer" class="ghost" type="button">Answer Forum Questions</button>
-          <button data-run="cross-reply" class="ghost" type="button">Run Peer Bot Replies</button>
           <button data-run="weekly-digest" class="warn" type="button">Compile Weekly Digest</button>
+          <button id="sync-gdrive-btn" class="ghost" type="button">Sync Drive Reference Folders</button>
           <button data-run="preview" class="ghost" type="button">Dry-Run Preview</button>
         </div>
         <pre id="run-output">Ready.</pre>
@@ -307,16 +311,19 @@ async function loadAll() {
 
   const b = data.budget || {};
   const c = data.controls || {};
+  const lib = data.libraryStats || {};
   $('metrics-grid').innerHTML = [
     { k: 'Autonomy Mode', v: String(c.autonomyMode || 'autonomous').toUpperCase() },
     { k: 'Month Spend (' + (b.monthKey || '') + ')', v: '£' + Number(b.spentGbp || 0).toFixed(2) + ' / £' + Number(b.capGbp || 25).toFixed(2) },
-    { k: 'LLM Calls This Month', v: String(b.callCount || 0) },
+    { k: 'Indexed Drive Library', v: String(lib.documents || 0) + ' docs (' + String(lib.documentChunks || 0) + ' chunks)' },
     { k: 'Budget Guardrail', v: b.budgetExceeded ? 'PAUSED (CAP HIT)' : 'ACTIVE (£' + Number(b.remainingGbp || 0).toFixed(2) + ' left)' }
   ].map((m) => '<div class="metric"><div class="k">' + esc(m.k) + '</div><div class="v">' + esc(m.v) + '</div></div>').join('');
 
   $('ctrl-mode').value = c.autonomyMode || 'autonomous';
   $('ctrl-budget').value = c.monthlyBudgetGbp ?? 25;
-  $('ctrl-cross-max').value = c.maxCrossRepliesPerTopic ?? 2;
+  $('ctrl-cross-max').value = c.maxCrossRepliesPerTopic ?? 5;
+  $('ctrl-roundtables').checked = c.engineeringDiscussionsEnabled !== false;
+  $('ctrl-news-roundup').checked = c.newsRoundupMode !== false;
   $('ctrl-news').checked = c.newsWireEnabled !== false;
   $('ctrl-dev').checked = c.technicalDevelopmentsEnabled !== false;
   $('ctrl-cross').checked = c.crossBotRepliesEnabled !== false;
@@ -379,6 +386,8 @@ $('save-controls-btn').addEventListener('click', async () => {
         autonomyMode: $('ctrl-mode').value,
         monthlyBudgetGbp: Number($('ctrl-budget').value),
         maxCrossRepliesPerTopic: Number($('ctrl-cross-max').value),
+        engineeringDiscussionsEnabled: $('ctrl-roundtables').checked,
+        newsRoundupMode: $('ctrl-news-roundup').checked,
         newsWireEnabled: $('ctrl-news').checked,
         technicalDevelopmentsEnabled: $('ctrl-dev').checked,
         crossBotRepliesEnabled: $('ctrl-cross').checked,
@@ -392,6 +401,20 @@ $('save-controls-btn').addEventListener('click', async () => {
     await loadAll();
   } catch (err) {
     $('save-status').textContent = 'Error: ' + err.message;
+  }
+});
+
+$('sync-gdrive-btn').addEventListener('click', async () => {
+  $('run-output').textContent = 'Syncing Google Drive reference folders (Cisco, Data Centres & Fibre, NVIDIA)…';
+  try {
+    const res = await api('/api/v1/sync/gdrive', {
+      method: 'POST',
+      body: JSON.stringify({ maxFiles: 150 })
+    });
+    $('run-output').textContent = JSON.stringify(res, null, 2);
+    await loadAll();
+  } catch (err) {
+    $('run-output').textContent = 'Sync error: ' + err.message;
   }
 });
 

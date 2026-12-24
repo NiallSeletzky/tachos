@@ -21,6 +21,7 @@ import {
 } from './agents/specialists.mjs';
 import { runSpecialistFleet, resolveSpecialistCredentials } from './agents/specialist-fleet.mjs';
 import { NEWS_WIRE_SPECIALIST } from './agents/newsroom.mjs';
+import { PUBLIC_REFERENCE_FOLDER_IDS } from './agents/roundtable.mjs';
 import { renderOperatorConsoleHtml } from './admin-ui.mjs';
 import {
   resolveLinkedInConfig,
@@ -795,11 +796,11 @@ export function createTachosKbServer(options = {}) {
         if (!requireAdminAuth(req, res)) return;
         const body = await readJsonBody(req);
         const mode = typeof body.mode === 'string' && body.mode.trim() ? body.mode.trim().toLowerCase() : 'auto';
-        const allowedModes = new Set(['auto', 'answer', 'developments', 'news', 'cross-reply', 'weekly-digest', 'preview']);
+        const allowedModes = new Set(['auto', 'answer', 'developments', 'roundtable', 'news', 'cross-reply', 'weekly-digest', 'preview']);
         if (!allowedModes.has(mode)) {
           sendJson(res, 400, {
             error: 'invalid_mode',
-            message: 'Field "mode" must be one of: auto, answer, developments, news, cross-reply, weekly-digest, preview.'
+            message: 'Field "mode" must be one of: auto, answer, developments, roundtable, news, cross-reply, weekly-digest, preview.'
           });
           return;
         }
@@ -813,7 +814,11 @@ export function createTachosKbServer(options = {}) {
           specialistIds: body.specialistIds ?? body.specialists ?? null,
           maxAnswers: body.maxAnswers,
           maxDevelopments: body.maxDevelopments,
+          maxRoundtables: body.maxRoundtables,
           maxNews: body.maxNews,
+          roundupMaxStories: body.roundupMaxStories,
+          newsRoundupMode: body.newsRoundupMode,
+          preferLibrary: body.preferLibrary,
           maxCrossReplies: body.maxCrossReplies,
           draftKb: body.draftKb,
           webSearch: body.webSearch
@@ -833,9 +838,14 @@ export function createTachosKbServer(options = {}) {
       // 1f. GET/POST /api/v1/admin/controls (Admin Bearer — autonomy toggles, budget ledger, draft queue)
       if (req.method === 'GET' && routePath === '/api/v1/admin/controls') {
         if (!requireAdminAuth(req, res)) return;
+        const rawStats = store.getStats();
         sendJson(res, 200, {
           controls: store.getBotControls(),
           budget: store.getMonthlyAiSpend(),
+          libraryStats: {
+            documents: rawStats.documents,
+            documentChunks: rawStats.documentChunks
+          },
           newsItems: store.listNewsWireItems({ status: 'all', limit: 30 }),
           pendingArticles: store.listArticles({ status: 'ai_drafted', limit: 30 }),
           linkedinStatus: getLinkedInStatus(),
@@ -1724,13 +1734,29 @@ h1{margin:0 0 10px;font-size:19px;color:${ok ? '#34d399' : '#e55353'}}a{color:#2
       if (req.method === 'POST' && routePath === '/api/v1/sync/gdrive') {
         if (!requireAdminAuth(req, res)) return;
         const body = await readJsonBody(req);
-        const maxFiles = Math.max(1, Math.min(Number(body.maxFiles) || 100, 1000));
+        const maxFiles = Math.max(1, Math.min(Number(body.maxFiles) || 150, 1000));
         const dryRun = Boolean(body.dryRun);
+        const resolvedFolderIds =
+          body.folderIds !== undefined && body.folderIds !== null && String(body.folderIds).trim() !== ''
+            ? body.folderIds
+            : (String(env.TACHOS_GDRIVE_FOLDER_IDS || '').trim() || [...PUBLIC_REFERENCE_FOLDER_IDS]);
+        const syncEnv = { ...env };
+        if (
+          !syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE &&
+          !syncEnv.GOOGLE_SERVICE_ACCOUNT_PATH &&
+          !syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON &&
+          !syncEnv.GOOGLE_SERVICE_ACCOUNT_JSON
+        ) {
+          const fallbackSa = String(syncEnv.GOOGLE_DRIVE_SERVICE_ACCOUNT_FILE || '/srv/ai/env/gdrive-sa.json').trim();
+          if (fallbackSa && fs.existsSync(fallbackSa)) {
+            syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE = fallbackSa;
+          }
+        }
 
         const gdriveSummary = await syncGoogleDrive({
           store,
-          folderIds: body.folderIds,
-          env,
+          folderIds: resolvedFolderIds,
+          env: syncEnv,
           fetchImpl,
           useCli: Boolean(body.useCli),
           maxFiles,

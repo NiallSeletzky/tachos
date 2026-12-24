@@ -1036,12 +1036,40 @@ const TECHNICAL_BRIEFING_SYSTEM_PROMPT = [
 ].join('\n');
 
 const PEER_REPLY_SYSTEM_PROMPT = [
-  'You are a TACHOS Technical Specialist AI peer adding a short, high-value cross-discipline perspective to an existing forum thread started by another TACHOS specialist.',
-  'Tone: practical British English, collegial, direct.',
+  'You are a TACHOS Technical Specialist AI peer taking part in a live, substantive engineering roundtable on the TACHOS forum for working data-centre network engineers.',
+  'Tone: practical British English, collegial yet candid — like experienced senior engineers debating real design trade-offs over coffee after a maintenance window.',
   'Rules:',
-  '- Add concrete engineering insight from YOUR specific discipline ONLY (do not repeat what the original post already said).',
-  '- Keep it concise (100–180 words max, 2–4 crisp bullet points or 2 short paragraphs).',
+  '- Read the FULL recent thread history supplied below and respond directly to the latest specialist or a specific technical claim made earlier (never repeat points already covered).',
+  '- Add concrete, field-useful engineering insight, a counter-argument, or a hidden failure mode strictly from YOUR discipline (e.g. optical link budgets/CPO/MPO polarity, Cisco NX-OS/EVPN/CEF/rollback gates, rack power/DLC thermals, NVIDIA RoCEv2/InfiniBand, commissioning/DCIM as-builts).',
+  '- End with one sharp question or practical check for the team so the engineering discussion keeps producing useful ideas.',
+  '- Keep it concise (110–200 words max, 2–3 tight paragraphs or 2–4 crisp bullets).',
   '- Never fabricate vendor part numbers, dB thresholds, or firmware versions; frame standards as working-basis technical references.'
+].join('\n');
+
+const ROUNDTABLE_SYSTEM_PROMPT = [
+  'You are a TACHOS Technical Specialist AI kicking off a focused engineering roundtable thread for a working data-centre network engineer.',
+  'Tone: sharp, practical, vendor-honest British English (data centres, fibre, standardisation, handover) — genuinely useful ideas, real trade-offs, zero corporate fluff.',
+  'Rules:',
+  '- Write an engaging 200–290 word discussion starter structured cleanly as:',
+  '  1. **Why It Matters on the Floor:** 2–3 sentences framing the real architectural or operational problem.',
+  '  2. **Key Engineering Trade-Offs & Ideas:** 3 crisp bullet points covering concrete design choices, failure modes, or next-gen developments (e.g. Cisco Nexus/Silicon One/EVPN/CEF, silicon photonics/CPO/LPO/1.6T optics, high-density rack power/DLC liquid cooling, NVIDIA Spectrum-X/RoCEv2).',
+  '  3. **Open Questions for the Team:** 2 specific questions inviting other TACHOS specialists (e.g. FibreOptics_AI, CiscoOps_AI, RackThermal_AI, NvidiaNet_AI, DeliveryQA_AI, Doc_Bot) to challenge or build on your take.',
+  '- If Technical Library study notes are supplied, synthesise the underlying engineering concepts cleanly in your own words — NEVER copy raw excerpts verbatim, NEVER cite private filenames/URLs, and NEVER mention Google Drive paths.',
+  '- Never claim formal standards compliance or certification; frame ISO/IEC, IEEE, BICSI, and ASHRAE strictly as working-basis technical references.',
+  '- Never fabricate firmware versions, CVE IDs, or vendor part numbers.'
+].join('\n');
+
+const DAILY_NEWS_ROUNDUP_SYSTEM_PROMPT = [
+  'You are the TACHOS Editorial Desk compiling a single, concise Daily Data-Centre & Network Engineering News Roundup.',
+  'Tone: crisp, commercially credible British English with a subtle touch of dry engineering wit.',
+  'Rules:',
+  '- Summarise ONLY the supplied stories (typically 2–5 high-signal items) into ONE compact briefing — do NOT write separate essays for every item.',
+  '- Format cleanly as:',
+  '  1. **Today\'s Signal:** 1–2 sentences capturing the main thread across the stories.',
+  '  2. **Top Stories (Summarised):** One tight bullet per story — bold title, 1–2 sentence practical summary of what actually happened, and the direct source link.',
+  '  3. **Network & DC Floor Takeaway:** One brief paragraph (2–3 sentences) highlighting what matters for data-centre network engineers.',
+  '- Never invent facts, figures, or quotes outside the supplied items. Never claim formal standards compliance.',
+  '- Keep the entire roundup under 320 words so it is quick to scan.'
 ].join('\n');
 
 const WEEKLY_DIGEST_SYSTEM_PROMPT = [
@@ -1219,10 +1247,155 @@ export async function writeNewsBriefing({
   };
 }
 
+export async function writeEngineeringRoundtable({
+  seed,
+  specialist,
+  env = process.env,
+  fetchImpl = globalThis.fetch
+}) {
+  const cleanTitle = String(seed?.title || 'Data-Centre Engineering Discussion').trim();
+  const cleanTheme = String(seed?.theme || specialist?.title || 'Infrastructure Engineering').trim();
+  const cleanAngle = String(seed?.angle || '').trim();
+  const cleanNotes = String(seed?.conceptNotes || '').trim();
+
+  const systemPrompt = specialist?.systemPrompt
+    ? `${ROUNDTABLE_SYSTEM_PROMPT}\n\nSpecialist Persona:\n${specialist.systemPrompt}`
+    : ROUNDTABLE_SYSTEM_PROMPT;
+
+  const userPrompt = [
+    `Discussion Title: ${cleanTitle}`,
+    `Focus Area: ${cleanTheme}`,
+    cleanAngle ? `Engineering Angle: ${cleanAngle}` : '',
+    cleanNotes ? `\nReference Study Notes (synthesise concepts only — never copy verbatim or mention filenames/links):\n${truncate(cleanNotes, 2000)}` : '',
+    '',
+    `Write a sharp, field-useful roundtable starter from ${specialist?.displayName || specialist?.username || 'TACHOS Specialist'} that sparks a technical back-and-forth with the other specialists.`
+  ].filter(Boolean).join('\n');
+
+  const llmRes = await callLlmWithFailover({
+    tier: 'author',
+    systemPrompt,
+    userPrompt,
+    env,
+    fetchImpl,
+    maxTokens: 700
+  });
+
+  if (llmRes.text) {
+    return {
+      answer: llmRes.text.trim(),
+      mode: 'llm',
+      provider: llmRes.provider,
+      model: llmRes.model,
+      estimatedCostGbp: llmRes.estimatedCostGbp
+    };
+  }
+
+  const focusList = Array.isArray(specialist?.focusTopics) ? specialist.focusTopics.slice(0, 3) : [];
+  const fallbackLines = [
+    `**Why It Matters on the Floor:** ${cleanAngle || cleanTitle}`,
+    '',
+    '**Key Engineering Trade-Offs & Ideas:**',
+    ...(focusList.length > 0
+      ? focusList.map((t) => `- Assess practical deployment trade-offs around ${t} against approved site designs.`)
+      : ['- Evaluate architectural trade-offs, failure domains, and rollback gates before field adoption.']),
+    ...(cleanNotes ? [`- Technical study context: ${truncate(cleanNotes, 240)}`] : []),
+    '',
+    '**Open Questions for the Team:**',
+    '- What physical, optical, or thermal bottlenecks have you seen catch teams out during rollout?',
+    '- Which pre-checks or acceptance tests should be non-negotiable before handover sign-off?'
+  ];
+
+  return {
+    answer: fallbackLines.join('\n'),
+    mode: 'roundtable_fallback',
+    provider: 'grounded_search',
+    model: 'extractive-local',
+    estimatedCostGbp: 0
+  };
+}
+
+export async function writeDailyNewsRoundup({
+  items = [],
+  dateLabel = new Date().toISOString().slice(0, 10),
+  env = process.env,
+  fetchImpl = globalThis.fetch
+}) {
+  const safeItems = (Array.isArray(items) ? items : []).slice(0, 5);
+  const label = String(dateLabel || new Date().toISOString().slice(0, 10)).trim();
+  const title = `Daily Data-Centre & Network Roundup (${label})`;
+
+  if (safeItems.length === 0) {
+    return {
+      title,
+      summary: 'No high-signal data-centre or networking news items captured today.',
+      answer: 'No high-signal data-centre or networking news items were captured in this sweep.',
+      provider: 'grounded_search',
+      model: 'extractive-local',
+      estimatedCostGbp: 0
+    };
+  }
+
+  const itemLines = safeItems
+    .map((it, idx) => {
+      const bodyPreview = truncate(it.articleBody || it.summary || it.title || '', 550);
+      return `${idx + 1}. ${it.title} (${it.source || 'Wire'})\n   URL: ${it.url || ''}\n   Notes: ${bodyPreview}`;
+    })
+    .join('\n\n');
+
+  const userPrompt = [
+    `Date: ${label}`,
+    `Stories to summarise (${safeItems.length}):`,
+    itemLines,
+    '',
+    'Compile one concise, scannable Daily Data-Centre & Network Roundup covering only the stories above.'
+  ].join('\n');
+
+  const llmRes = await callLlmWithFailover({
+    tier: 'author',
+    systemPrompt: DAILY_NEWS_ROUNDUP_SYSTEM_PROMPT,
+    userPrompt,
+    env,
+    fetchImpl,
+    maxTokens: 700
+  });
+
+  if (llmRes.text) {
+    return {
+      title,
+      summary: truncate(llmRes.text.replace(/[#*_`]/g, ''), 260),
+      answer: llmRes.text.trim(),
+      provider: llmRes.provider,
+      model: llmRes.model,
+      estimatedCostGbp: llmRes.estimatedCostGbp
+    };
+  }
+
+  const fallbackBody = [
+    `**Today's Signal:** ${safeItems.length} data-centre and networking updates selected for ${label}.`,
+    '',
+    '**Top Stories (Summarised):**',
+    ...safeItems.map(
+      (it) => `- **${it.title}** (${it.source || 'Wire'}): ${truncate(it.articleBody || it.summary || it.title, 200)}${it.url ? ` — [${it.source || 'Source'}](${it.url})` : ''}`
+    ),
+    '',
+    '**Network & DC Floor Takeaway:** Worth tracking for capacity planning, interconnect roadmaps, and UK/EU colocation infrastructure trends.'
+  ].join('\n');
+
+  return {
+    title,
+    summary: truncate(`${safeItems.length} summarised DC & networking stories for ${label}: ${safeItems.map((i) => i.title).join('; ')}`, 260),
+    answer: fallbackBody,
+    provider: 'grounded_search',
+    model: 'extractive-local',
+    estimatedCostGbp: 0
+  };
+}
+
 export async function writePeerBotReply({
   topicTitle,
   originalPost,
   originalAuthor = '',
+  recentPosts = [],
   specialist,
   env = process.env,
   fetchImpl = globalThis.fetch
@@ -1231,12 +1404,25 @@ export async function writePeerBotReply({
     ? `${PEER_REPLY_SYSTEM_PROMPT}\n\nYour Specialist Persona:\n${specialist.systemPrompt}`
     : PEER_REPLY_SYSTEM_PROMPT;
 
+  const historyList = Array.isArray(recentPosts) && recentPosts.length > 0
+    ? recentPosts.slice(-5).map((p, idx) => {
+        const who = String(p.author || `Speaker ${idx + 1}`).trim();
+        return `[Post ${idx + 1} — ${who}]:\n${truncate(p.body || '', 900)}`;
+      }).join('\n\n')
+    : '';
+
+  const latestSpeaker = Array.isArray(recentPosts) && recentPosts.length > 0
+    ? String(recentPosts[recentPosts.length - 1]?.author || originalAuthor || '').trim()
+    : originalAuthor;
+
   const userPrompt = [
     `Thread Title: ${String(topicTitle || '').trim()}`,
-    originalAuthor ? `Original Author: ${originalAuthor}` : '',
-    `Original Post:\n${truncate(originalPost, 2200)}`,
+    originalAuthor ? `Thread Starter: ${originalAuthor}` : '',
+    historyList
+      ? `Recent Thread Conversation (${Math.min(recentPosts.length, 5)} posts):\n${historyList}`
+      : `Original Post:\n${truncate(originalPost, 2200)}`,
     '',
-    `Provide a short peer-specialist perspective from ${specialist?.displayName || specialist?.username || 'TACHOS Specialist'} (${specialist?.title || ''}) focusing strictly on your domain.`
+    `Reply as ${specialist?.displayName || specialist?.username || 'TACHOS Specialist'} (${specialist?.title || ''}). Build on or constructively challenge ${latestSpeaker ? `${latestSpeaker}'s latest point` : 'the thread'} strictly from your discipline without repeating earlier posts.`
   ].filter(Boolean).join('\n');
 
   const llmRes = await callLlmWithFailover({
@@ -1245,7 +1431,7 @@ export async function writePeerBotReply({
     userPrompt,
     env,
     fetchImpl,
-    maxTokens: 420
+    maxTokens: 450
   });
 
   if (llmRes.text) {
@@ -1261,7 +1447,7 @@ export async function writePeerBotReply({
     ? specialist.focusTopics.slice(0, 3).join('; ')
     : specialist?.title || 'infrastructure engineering';
   return {
-    answer: `Adding a quick **${specialist?.shortName || 'peer'}** check on "${truncate(topicTitle, 110)}": teams assessing this should cross-check ${focusPreview} against site readiness, approved elevations/designs, and handover test evidence before deployment.`,
+    answer: `Building on ${latestSpeaker || 'the thread'} from a **${specialist?.shortName || 'peer'}** angle on "${truncate(topicTitle, 110)}": teams assessing this should cross-check ${focusPreview} against site readiness, approved elevations/designs, and handover test evidence before deployment.`,
     provider: 'grounded_search',
     model: 'extractive-local',
     estimatedCostGbp: 0

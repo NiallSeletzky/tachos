@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { createStore, getWorkAreaLabel } from '../store.mjs';
 import {
   draftKbArticle,
+  writeDailyNewsRoundup,
+  writeEngineeringRoundtable,
   writeNewsBriefing,
   writePeerBotReply,
   writeWeeklyDigest
@@ -38,6 +40,7 @@ import {
   readFullArticleContext,
   fetchNewsWireCandidates
 } from './newsroom.mjs';
+import { selectRoundtableTopic } from './roundtable.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -224,9 +227,11 @@ export async function runSpecialistFleet(options = {}) {
     : {
         autonomyMode: 'autonomous',
         newsWireEnabled: true,
+        newsRoundupMode: true,
         technicalDevelopmentsEnabled: true,
+        engineeringDiscussionsEnabled: true,
         crossBotRepliesEnabled: true,
-        maxCrossRepliesPerTopic: 2,
+        maxCrossRepliesPerTopic: 5,
         weeklyDigestEnabled: true
       };
   const spendStatus = typeof store.getMonthlyAiSpend === 'function'
@@ -244,6 +249,7 @@ export async function runSpecialistFleet(options = {}) {
     topicsSynced: 0,
     questionsAnswered: [],
     developmentsPosted: [],
+    roundtablesPosted: [],
     newsPosted: [],
     crossBotReplies: [],
     weeklyDigests: [],
@@ -596,7 +602,169 @@ export async function runSpecialistFleet(options = {}) {
       }
     }
 
-    // 4. Standalone Industry News & Telecoms Wire (Board f=11 / News_Bot — zero forced KB linkage)
+    // 3b. Focused Engineering Roundtables (Drive Reference Library concepts + Frontier Tech)
+    // Runs explicitly in --mode roundtable, or automatically as fallback in developments/auto mode
+    // when RSS/HN feeds yield no fresh technical story (so the discussion board stays active & useful).
+    const shouldRunRoundtable =
+      controls.engineeringDiscussionsEnabled !== false &&
+      (mode === 'roundtable' ||
+        ((mode === 'auto' || mode === 'developments' || mode === 'preview') &&
+          maxDevelopments > 0 &&
+          summary.developmentsPosted.length === 0 &&
+          typeof options.developmentFetcher !== 'function'));
+
+    if (shouldRunRoundtable) {
+      const maxRoundtables = Math.max(
+        1,
+        Math.min(Number(options.maxRoundtables ?? (mode === 'roundtable' ? 1 : maxDevelopments)), 3)
+      );
+      const priorityRank = {
+        'cisco-generalist': 0,
+        'fibre-expert': 1,
+        'rack-thermal': 2,
+        'nvidia-networking': 3,
+        'delivery-handover': 4,
+        'doc-handover': 5
+      };
+      const statsMap = store.getSpecialistStats();
+      const orderedSpecialists = [...activeRoster].sort((a, b) => {
+        const aCount = statsMap[a.id]?.developments ?? 0;
+        const bCount = statsMap[b.id]?.developments ?? 0;
+        if (aCount !== bCount) return aCount - bCount;
+        const aRank = priorityRank[a.id] ?? 99;
+        const bRank = priorityRank[b.id] ?? 99;
+        if (aRank !== bRank) return aRank - bRank;
+        return String(statsMap[a.id]?.lastActiveAt || '').localeCompare(String(statsMap[b.id]?.lastActiveAt || ''));
+      });
+
+      for (const specialist of orderedSpecialists) {
+        if (summary.roundtablesPosted.length >= maxRoundtables) break;
+
+        const targetBoardId = resolveSpecialistTargetBoard(specialist, forumBridge, env);
+        if (!targetBoardId && !dryRun) {
+          summary.warnings.push(`No authorised board configured for ${specialist.username} (set TACHOS_AI_BOARD_ID or TACHOS_AI_BOARD_IDS).`);
+          continue;
+        }
+
+        const seed = selectRoundtableTopic({
+          store,
+          specialist,
+          preferLibrary: options.preferLibrary !== false
+        });
+        if (!seed) continue;
+
+        const rtRes = await writeEngineeringRoundtable({
+          seed,
+          specialist,
+          env,
+          fetchImpl
+        });
+
+        if (rtRes.estimatedCostGbp > 0 && typeof store.recordAiSpend === 'function') {
+          store.recordAiSpend({
+            taskType: 'roundtable',
+            provider: rtRes.provider,
+            model: rtRes.model,
+            estimatedCostGbp: rtRes.estimatedCostGbp
+          });
+        }
+
+        const subject = `[${specialist.shortName}] ${seed.title}`.slice(0, 120);
+        const formattedRoundtable = formatSpecialistForumPost({
+          specialist,
+          kind: 'roundtable',
+          title: seed.title,
+          answer: rtRes.answer,
+          citations: [],
+          sourceItem: { theme: seed.theme }
+        });
+
+        if (dryRun) {
+          summary.roundtablesPosted.push({
+            dryRun: true,
+            sourceKind: seed.kind,
+            specialistId: specialist.id,
+            specialistUsername: specialist.username,
+            boardId: targetBoardId || null,
+            subject,
+            theme: seed.theme,
+            dedupKey: seed.dedupKey,
+            provider: rtRes.provider,
+            preview: formattedRoundtable.slice(0, 320)
+          });
+          continue;
+        }
+
+        try {
+          let created = null;
+          if (!isDraftOnly) {
+            const creds = resolveSpecialistCredentials(specialist, env);
+            created = await forumBridge.createTopic({
+              boardId: targetBoardId,
+              subject,
+              message: formattedRoundtable,
+              botUsername: creds.botUsername,
+              botPassword: creds.botPassword
+            });
+
+            store.recordSpecialistActivity({
+              specialistId: specialist.id,
+              actionType: 'development',
+              boardId: targetBoardId,
+              topicId: String(created.topicId || ''),
+              postId: String(created.post?.id || ''),
+              sourceUrl: seed.dedupKey,
+              subject,
+              summary: rtRes.answer.slice(0, 320),
+              provider: rtRes.provider || '',
+              model: rtRes.model || ''
+            });
+          }
+
+          const wireSlug = slugify(`rt-${specialist.id}-${seed.title}`, `rt-${specialist.id}`);
+          if (typeof store.upsertNewsWireItem === 'function') {
+            store.upsertNewsWireItem({
+              slug: wireSlug,
+              category: 'technical',
+              specialistId: specialist.id,
+              authorName: specialist.phpbbAccount || specialist.username,
+              title: seed.title,
+              summary: rtRes.answer.replace(/\*\*|\[[^\]]+\]/g, '').trim().slice(0, 320),
+              body: rtRes.answer,
+              sourceName: seed.kind === 'library_review' ? 'TACHOS Technical Library Study' : 'TACHOS Engineering Roundtable',
+              sourceUrl: created?.topic?.url || '',
+              boardId: targetBoardId,
+              topicId: String(created?.topicId || ''),
+              forumUrl: created?.topic?.url || '',
+              status: isDraftOnly ? 'draft' : 'published',
+              provider: rtRes.provider || '',
+              model: rtRes.model || '',
+              publishedAt: new Date().toISOString()
+            });
+          }
+
+          summary.roundtablesPosted.push({
+            dryRun: false,
+            draftOnly: isDraftOnly,
+            sourceKind: seed.kind,
+            specialistId: specialist.id,
+            specialistUsername: specialist.username,
+            boardId: targetBoardId,
+            topicId: created?.topicId || null,
+            subject,
+            theme: seed.theme,
+            dedupKey: seed.dedupKey,
+            provider: rtRes.provider,
+            model: rtRes.model
+          });
+        } catch (err) {
+          summary.warnings.push(`Roundtable post failed (${specialist.username}): ${err.message}`);
+        }
+      }
+    }
+
+    // 4. Industry News & Telecoms Wire (Board f=11 / News_Bot)
+    // Supports Daily News Roundup mode (one concise summary of top 3-5 stories) or legacy single-story mode.
     if (
       (mode === 'news' || mode === 'auto' || mode === 'preview') &&
       maxNews > 0 &&
@@ -619,128 +787,280 @@ export async function runSpecialistFleet(options = {}) {
         summary.warnings.push(...newsRes.warnings.map((w) => `[news-wire] ${w}`));
       }
 
-      for (const candidate of newsRes?.items || []) {
-        if (summary.newsPosted.length >= maxNews) break;
-        if (!candidate?.url || store.hasPublishedNewsUrl(candidate.url)) continue;
+      const useRoundup = controls.newsRoundupMode !== false && options.newsRoundupMode !== false;
 
-        const triage = await classifyEditorialItem(candidate, {
-          specialists: SPECIALIST_ROSTER,
-          allowLlmTriage: Boolean(options.allowLlmTriage),
-          env,
-          fetchImpl
-        });
-        if (triage.category === 'skip') continue;
-        // In mixed auto mode, prefer corporate/industry/telco news for News Wire (let technical specialists handle deep specs)
-        if (mode !== 'news' && triage.category !== 'news') continue;
+      if (useRoundup) {
+        const roundupLimit = Math.max(1, Math.min(Number(options.roundupMaxStories ?? 5), 5));
+        const selectedStories = [];
+        for (const candidate of newsRes?.items || []) {
+          if (selectedStories.length >= roundupLimit) break;
+          if (!candidate?.url || store.hasPublishedNewsUrl(candidate.url)) continue;
 
-        const articleBody =
-          typeof options.articleReader === 'function'
-            ? await options.articleReader(candidate.url)
-            : options.webSearch === false
-              ? ''
-              : await readFullArticleContext(candidate.url, { fetchImpl });
-
-        const briefRes = await writeNewsBriefing({
-          item: candidate,
-          articleBody,
-          specialist: NEWS_WIRE_SPECIALIST,
-          mode: 'news',
-          env,
-          fetchImpl
-        });
-
-        if (briefRes.estimatedCostGbp > 0 && typeof store.recordAiSpend === 'function') {
-          store.recordAiSpend({
-            taskType: 'news',
-            provider: briefRes.provider,
-            model: briefRes.model,
-            estimatedCostGbp: briefRes.estimatedCostGbp
+          const triage = await classifyEditorialItem(candidate, {
+            specialists: SPECIALIST_ROSTER,
+            allowLlmTriage: Boolean(options.allowLlmTriage),
+            env,
+            fetchImpl
           });
+          if (triage.category === 'skip') continue;
+          if (mode !== 'news' && triage.category !== 'news') continue;
+
+          const articleBody =
+            typeof options.articleReader === 'function'
+              ? await options.articleReader(candidate.url)
+              : options.webSearch === false
+                ? ''
+                : await readFullArticleContext(candidate.url, { fetchImpl });
+
+          selectedStories.push({ ...candidate, articleBody, triageCategory: triage.category });
         }
 
-        const subject = `[News] ${candidate.title}`.slice(0, 120);
-        const formattedNews = formatSpecialistForumPost({
-          specialist: NEWS_WIRE_SPECIALIST,
-          kind: 'news',
-          title: candidate.title,
-          answer: briefRes.answer,
-          citations: [],
-          sourceItem: candidate
-        });
-
-        if (dryRun) {
-          summary.newsPosted.push({
-            dryRun: true,
-            boardId: targetNewsBoard || null,
-            category: triage.category,
-            subject,
-            sourceUrl: candidate.url,
-            sourceName: candidate.source,
-            provider: briefRes.provider,
-            preview: formattedNews.slice(0, 320)
+        if (selectedStories.length > 0) {
+          const dateLabel = new Date().toISOString().slice(0, 10);
+          const roundupRes = await writeDailyNewsRoundup({
+            items: selectedStories,
+            dateLabel,
+            env,
+            fetchImpl
           });
-          continue;
-        }
 
-        try {
-          let created = null;
-          if (!isDraftOnly && targetNewsBoard) {
-            const creds = resolveSpecialistCredentials(NEWS_WIRE_SPECIALIST, env);
-            created = await forumBridge.createTopic({
-              boardId: targetNewsBoard,
-              subject,
-              message: formattedNews,
-              botUsername: creds.botUsername,
-              botPassword: creds.botPassword
+          if (roundupRes.estimatedCostGbp > 0 && typeof store.recordAiSpend === 'function') {
+            store.recordAiSpend({
+              taskType: 'news',
+              provider: roundupRes.provider,
+              model: roundupRes.model,
+              estimatedCostGbp: roundupRes.estimatedCostGbp
             });
           }
 
-          const newsSlug = slugify(`news-${candidate.title}`, `news-${Date.now()}`);
-          const savedWire = store.upsertNewsWireItem({
-            slug: newsSlug,
-            category: 'news',
-            specialistId: NEWS_WIRE_SPECIALIST.id,
-            authorName: NEWS_WIRE_SPECIALIST.phpbbAccount,
-            title: candidate.title,
-            summary: briefRes.answer.replace(/\*\*|\[[^\]]+\]/g, '').trim().slice(0, 320),
-            body: briefRes.answer,
-            sourceName: candidate.source || 'Industry Wire',
-            sourceUrl: candidate.url,
-            boardId: targetNewsBoard,
-            topicId: String(created?.topicId || ''),
-            forumUrl: created?.topic?.url || '',
-            status: isDraftOnly ? 'draft' : 'published',
-            provider: briefRes.provider || '',
-            model: briefRes.model || '',
-            publishedAt: candidate.publishedAt || new Date().toISOString()
+          const subject = `[News Roundup] ${roundupRes.title}`.slice(0, 120);
+          const formattedRoundup = formatSpecialistForumPost({
+            specialist: NEWS_WIRE_SPECIALIST,
+            kind: 'news_roundup',
+            title: roundupRes.title,
+            answer: roundupRes.answer,
+            citations: selectedStories.map((st, idx) => ({
+              index: idx + 1,
+              title: st.title,
+              url: st.url,
+              badge: st.source || 'News'
+            }))
           });
 
-          summary.newsPosted.push({
-            dryRun: false,
-            draftOnly: isDraftOnly,
-            slug: savedWire?.slug || newsSlug,
-            boardId: targetNewsBoard || null,
-            topicId: created?.topicId || null,
-            subject,
-            sourceUrl: candidate.url,
-            sourceName: candidate.source,
-            provider: briefRes.provider,
-            model: briefRes.model
+          if (dryRun) {
+            summary.newsPosted.push({
+              dryRun: true,
+              roundup: true,
+              storyCount: selectedStories.length,
+              boardId: targetNewsBoard || null,
+              subject,
+              storyUrls: selectedStories.map((s) => s.url),
+              provider: roundupRes.provider,
+              preview: formattedRoundup.slice(0, 320)
+            });
+          } else {
+            try {
+              let created = null;
+              if (!isDraftOnly && targetNewsBoard) {
+                const creds = resolveSpecialistCredentials(NEWS_WIRE_SPECIALIST, env);
+                created = await forumBridge.createTopic({
+                  boardId: targetNewsBoard,
+                  subject,
+                  message: formattedRoundup,
+                  botUsername: creds.botUsername,
+                  botPassword: creds.botPassword
+                });
+              }
+
+              const newsSlug = slugify(`daily-roundup-${dateLabel}-${selectedStories[0].title.slice(0, 24)}`, `daily-roundup-${dateLabel}`);
+              const savedWire = store.upsertNewsWireItem({
+                slug: newsSlug,
+                category: 'news',
+                specialistId: NEWS_WIRE_SPECIALIST.id,
+                authorName: NEWS_WIRE_SPECIALIST.phpbbAccount,
+                title: roundupRes.title,
+                summary: roundupRes.summary,
+                body: roundupRes.answer,
+                sourceName: `TACHOS Daily Roundup (${selectedStories.length} ${selectedStories.length === 1 ? 'story' : 'stories'})`,
+                sourceUrl: selectedStories[0].url,
+                boardId: targetNewsBoard,
+                topicId: String(created?.topicId || ''),
+                forumUrl: created?.topic?.url || '',
+                status: isDraftOnly ? 'draft' : 'published',
+                provider: roundupRes.provider || '',
+                model: roundupRes.model || '',
+                publishedAt: new Date().toISOString()
+              });
+
+              // Mark every summarised story URL as seen so future sweeps never repeat them
+              if (!isDraftOnly && typeof store.recordSpecialistActivity === 'function') {
+                for (const st of selectedStories) {
+                  store.recordSpecialistActivity({
+                    specialistId: NEWS_WIRE_SPECIALIST.id,
+                    actionType: 'development',
+                    boardId: targetNewsBoard,
+                    topicId: String(created?.topicId || ''),
+                    postId: String(created?.post?.id || ''),
+                    sourceUrl: st.url,
+                    subject: st.title,
+                    summary: String(st.summary || '').slice(0, 240),
+                    provider: roundupRes.provider || '',
+                    model: roundupRes.model || ''
+                  });
+                }
+              }
+
+              summary.newsPosted.push({
+                dryRun: false,
+                draftOnly: isDraftOnly,
+                roundup: true,
+                storyCount: selectedStories.length,
+                slug: savedWire?.slug || newsSlug,
+                boardId: targetNewsBoard || null,
+                topicId: created?.topicId || null,
+                subject,
+                storyUrls: selectedStories.map((s) => s.url),
+                sourceUrl: selectedStories[0].url,
+                sourceName: savedWire?.sourceName || 'TACHOS Daily Roundup',
+                provider: roundupRes.provider,
+                model: roundupRes.model
+              });
+            } catch (err) {
+              summary.warnings.push(`News roundup post failed: ${err.message}`);
+            }
+          }
+        }
+      } else {
+        for (const candidate of newsRes?.items || []) {
+          if (summary.newsPosted.length >= maxNews) break;
+          if (!candidate?.url || store.hasPublishedNewsUrl(candidate.url)) continue;
+
+          const triage = await classifyEditorialItem(candidate, {
+            specialists: SPECIALIST_ROSTER,
+            allowLlmTriage: Boolean(options.allowLlmTriage),
+            env,
+            fetchImpl
           });
-        } catch (err) {
-          summary.warnings.push(`News wire post failed (${candidate.title}): ${err.message}`);
+          if (triage.category === 'skip') continue;
+          if (mode !== 'news' && triage.category !== 'news') continue;
+
+          const articleBody =
+            typeof options.articleReader === 'function'
+              ? await options.articleReader(candidate.url)
+              : options.webSearch === false
+                ? ''
+                : await readFullArticleContext(candidate.url, { fetchImpl });
+
+          const briefRes = await writeNewsBriefing({
+            item: candidate,
+            articleBody,
+            specialist: NEWS_WIRE_SPECIALIST,
+            mode: 'news',
+            env,
+            fetchImpl
+          });
+
+          if (briefRes.estimatedCostGbp > 0 && typeof store.recordAiSpend === 'function') {
+            store.recordAiSpend({
+              taskType: 'news',
+              provider: briefRes.provider,
+              model: briefRes.model,
+              estimatedCostGbp: briefRes.estimatedCostGbp
+            });
+          }
+
+          const subject = `[News] ${candidate.title}`.slice(0, 120);
+          const formattedNews = formatSpecialistForumPost({
+            specialist: NEWS_WIRE_SPECIALIST,
+            kind: 'news',
+            title: candidate.title,
+            answer: briefRes.answer,
+            citations: [],
+            sourceItem: candidate
+          });
+
+          if (dryRun) {
+            summary.newsPosted.push({
+              dryRun: true,
+              boardId: targetNewsBoard || null,
+              category: triage.category,
+              subject,
+              sourceUrl: candidate.url,
+              sourceName: candidate.source,
+              provider: briefRes.provider,
+              preview: formattedNews.slice(0, 320)
+            });
+            continue;
+          }
+
+          try {
+            let created = null;
+            if (!isDraftOnly && targetNewsBoard) {
+              const creds = resolveSpecialistCredentials(NEWS_WIRE_SPECIALIST, env);
+              created = await forumBridge.createTopic({
+                boardId: targetNewsBoard,
+                subject,
+                message: formattedNews,
+                botUsername: creds.botUsername,
+                botPassword: creds.botPassword
+              });
+            }
+
+            const newsSlug = slugify(`news-${candidate.title}`, `news-${Date.now()}`);
+            const savedWire = store.upsertNewsWireItem({
+              slug: newsSlug,
+              category: 'news',
+              specialistId: NEWS_WIRE_SPECIALIST.id,
+              authorName: NEWS_WIRE_SPECIALIST.phpbbAccount,
+              title: candidate.title,
+              summary: briefRes.answer.replace(/\*\*|\[[^\]]+\]/g, '').trim().slice(0, 320),
+              body: briefRes.answer,
+              sourceName: candidate.source || 'Industry Wire',
+              sourceUrl: candidate.url,
+              boardId: targetNewsBoard,
+              topicId: String(created?.topicId || ''),
+              forumUrl: created?.topic?.url || '',
+              status: isDraftOnly ? 'draft' : 'published',
+              provider: briefRes.provider || '',
+              model: briefRes.model || '',
+              publishedAt: candidate.publishedAt || new Date().toISOString()
+            });
+
+            summary.newsPosted.push({
+              dryRun: false,
+              draftOnly: isDraftOnly,
+              slug: savedWire?.slug || newsSlug,
+              boardId: targetNewsBoard || null,
+              topicId: created?.topicId || null,
+              subject,
+              sourceUrl: candidate.url,
+              sourceName: candidate.source,
+              provider: briefRes.provider,
+              model: briefRes.model
+            });
+          } catch (err) {
+            summary.warnings.push(`News wire post failed (${candidate.title}): ${err.message}`);
+          }
         }
       }
     }
 
-    // 5. Bounded Cross-Specialist Peer Replies (anti-loop: max N peer bot replies per topic)
+    // 5. Multi-Turn Cross-Specialist Peer Debates (anti-loop: max N distinct peer specialists per topic)
     if (
       (mode === 'cross-reply' || (mode === 'auto' && maxCrossReplies > 0)) &&
       maxCrossReplies > 0 &&
       controls.crossBotRepliesEnabled !== false
     ) {
-      const capPerTopic = Math.max(0, Math.min(Number(controls.maxCrossRepliesPerTopic ?? 2), 3));
-      for (const topic of syncedTopics) {
+      const capPerTopic = Math.max(0, Math.min(Number(controls.maxCrossRepliesPerTopic ?? 5), 6));
+      const newsBoardId = resolveNewsBoardId(forumBridge, env);
+      // Prioritise hands-on technical engineering boards (f=6..10) ahead of general News board (f=11)
+      const orderedTopics = [...syncedTopics].sort((a, b) => {
+        const aIsNews = newsBoardId && String(a.boardId || '') === newsBoardId ? 1 : 0;
+        const bIsNews = newsBoardId && String(b.boardId || '') === newsBoardId ? 1 : 0;
+        return aIsNews - bIsNews;
+      });
+
+      for (const topic of orderedTopics) {
         if (summary.crossBotReplies.length >= maxCrossReplies) break;
         const topicBoardId = String(topic.boardId || '');
         if (!forumBridge.isAuthorizedWriteBoard(topicBoardId)) continue;
@@ -774,18 +1094,30 @@ export async function runSpecialistFleet(options = {}) {
             .filter(Boolean)
         );
 
-        const peer = pickPeerSpecialist({
+        let peer = pickPeerSpecialist({
           topicTitle: detail.topic?.title || topic.title,
-          postBody: firstPost.body || '',
+          postBody: `${latestPost.body || ''}\n\n${firstPost.body || ''}`,
           excludeSpecialistIds: existingSpecIds,
           roster: activeRoster
         });
+        if (!peer) {
+          peer = activeRoster.find((s) => !existingSpecIds.has(s.id) && !store.hasBotPeerReplied(topic.id, s.id)) || null;
+        }
         if (!peer || store.hasBotPeerReplied(topic.id, peer.id)) continue;
+
+        const recentPosts = posts.slice(-5).map((p) => {
+          const id = detectPostIdentity(p.author, p.body);
+          return {
+            author: id.displayAuthor || p.author || 'Specialist',
+            body: p.body || ''
+          };
+        });
 
         const peerRes = await writePeerBotReply({
           topicTitle: detail.topic?.title || topic.title,
           originalPost: firstPost.body || '',
           originalAuthor: firstIdentity.displayAuthor || firstPost.author,
+          recentPosts,
           specialist: peer,
           env,
           fetchImpl
@@ -804,8 +1136,8 @@ export async function runSpecialistFleet(options = {}) {
           specialist: peer,
           kind: 'peer_reply',
           answer: peerRes.answer,
-          quoteAuthor: firstIdentity.displayAuthor || firstPost.author,
-          quoteExcerpt: firstPost.body || ''
+          quoteAuthor: latestIdentity.displayAuthor || latestPost.author,
+          quoteExcerpt: latestPost.body || firstPost.body || ''
         });
 
         if (dryRun || isDraftOnly) {
