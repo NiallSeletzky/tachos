@@ -59,7 +59,7 @@ function makeFakeDeps({ npmTestOk = true, delayMs = 0 } = {}) {
     if (bin === '/usr/bin/systemctl' && args[0] === 'is-active') {
       return { ok: true, code: 0, stdout: 'active\n', stderr: '' };
     }
-    if (bin === '/usr/bin/systemctl' && args[0] === '--failed') {
+    if (bin === '/usr/bin/systemctl' && args[0] === 'list-units' && args.includes('--failed')) {
       return { ok: true, code: 0, stdout: '', stderr: '' };
     }
     if (bin === '/usr/bin/systemctl' && args[0] === 'list-timers') {
@@ -599,3 +599,48 @@ test('upload-backup-drive.mjs enforces encrypted-only files and uploads via Serv
   assert.equal(res.prunedOldBackups, 1);
   assert.equal(seenUrls.some((u) => u.url.includes('skip-txt')), false);
 });
+
+test('getHealth uses systemctl list-units --failed and surfaces failed units accurately', async () => {
+  const deps = makeFakeDeps();
+  let seenFailedArgs = null;
+  const ctrl = createOpsController({
+    sleepMs: 0,
+    runCmd: async (bin, args) => {
+      if (bin === '/usr/bin/systemctl' && args.includes('--failed')) {
+        seenFailedArgs = args;
+        return { ok: true, code: 0, stdout: 'ai-watchdog.service loaded failed failed AI VPS Health Watchdog\n', stderr: '' };
+      }
+      return deps.runCmd(bin, args);
+    },
+    fetchImpl: deps.fetchImpl
+  });
+
+  const health = await ctrl.getHealth();
+  assert.ok(Array.isArray(seenFailedArgs), 'Expected systemctl --failed check');
+  assert.equal(seenFailedArgs[0], 'list-units');
+  assert.equal(health.ok, false);
+  assert.equal(health.failedUnits.length, 1);
+  assert.match(health.failedUnits[0], /ai-watchdog\.service/);
+});
+
+test('watchdog.sh, backup-sqlite.sh, ai-watchdog.service, and install-systemd.sh enforce Spark/Flux split invariants', () => {
+  const watchdog = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/scripts/watchdog.sh'), 'utf8');
+  assert.match(watchdog, /systemctl list-units --failed --no-legend --plain/);
+  assert.doesNotMatch(watchdog, /systemctl --failed/);
+  assert.match(watchdog, /sudo -n \/usr\/bin\/systemctl restart/);
+  assert.match(watchdog, /if \[ "\$\{orch_active\}" -eq 1 \] && \[ "\$\{tachos_active\}" -eq 0 \]; then\s+echo "flux"/);
+
+  const backup = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/scripts/backup-sqlite.sh'), 'utf8');
+  assert.match(backup, /detect_role\(\)/);
+  assert.match(backup, /if \[ "\$\{ROLE\}" = "spark" \] \|\| \[ "\$\{ROLE\}" = "all" \]; then[\s\S]*tachos-kb\.sqlite/);
+  assert.match(backup, /if \[ "\$\{ROLE\}" = "flux" \] \|\| \[ "\$\{ROLE\}" = "all" \]; then[\s\S]*tavern\.db/);
+
+  const wdUnit = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd/ai-watchdog.service'), 'utf8');
+  assert.doesNotMatch(wdUnit, /NoNewPrivileges=true/);
+  assert.match(wdUnit, /EnvironmentFile=-\/srv\/ai\/env\/ai-ops\.env/);
+
+  const installScript = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/scripts/install-systemd.sh'), 'utf8');
+  assert.match(installScript, /--install-caddyfile/);
+  assert.match(installScript, /Preserving existing \/etc\/caddy\/Caddyfile/);
+});
+

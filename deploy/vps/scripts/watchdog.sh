@@ -14,14 +14,14 @@ detect_role() {
     return
   fi
   local orch_active=0
-  local pub_active=0
-  systemctl is-active --quiet orchestrator.service && orch_active=1
-  if systemctl is-active --quiet tachos-kb.service || systemctl is-active --quiet codey-engine.service; then
-    pub_active=1
-  fi
-  if [ "${orch_active}" -eq 1 ] && [ "${pub_active}" -eq 0 ]; then
+  local tachos_active=0
+  local codey_active=0
+  if systemctl is-active --quiet orchestrator.service; then orch_active=1; fi
+  if systemctl is-active --quiet tachos-kb.service; then tachos_active=1; fi
+  if systemctl is-active --quiet codey-engine.service; then codey_active=1; fi
+  if [ "${orch_active}" -eq 1 ] && [ "${tachos_active}" -eq 0 ]; then
     echo "flux"
-  elif [ "${pub_active}" -eq 1 ] && [ "${orch_active}" -eq 0 ]; then
+  elif [ "${orch_active}" -eq 0 ] && { [ "${tachos_active}" -eq 1 ] || [ "${codey_active}" -eq 1 ]; }; then
     echo "spark"
   else
     echo "all"
@@ -38,7 +38,7 @@ check_and_heal() {
     return 0
   fi
   echo "WARN: ${name} health check failed (${url}) — attempting self-heal restart of ${unit}" >&2
-  sudo -n systemctl restart "${unit}" 2>/dev/null || true
+  sudo -n /usr/bin/systemctl restart "${unit}" 2>/dev/null || true
   sleep 2
   if curl -fsS --max-time 8 "${url}" >/dev/null 2>&1; then
     echo "RECOVERED: ${name} healthy after restarting ${unit}"
@@ -50,14 +50,9 @@ check_and_heal() {
 
 if [ "${ROLE}" = "spark" ] || [ "${ROLE}" = "all" ]; then
   check_and_heal "tachos-kb (loopback)" "http://127.0.0.1:3100/kb/api/v1/status" "tachos-kb.service"
-  check_and_heal "codey-engine (loopback)" "http://127.0.0.1:4180/engine/api/v1/status" "codey-engine.service"
 
   if ! curl -fsS --max-time 10 "https://ai.tachos.co.uk/kb/api/v1/status" >/dev/null 2>&1; then
     echo "ALERT: public HTTPS check failed for https://ai.tachos.co.uk/kb/api/v1/status" >&2
-    FAIL=1
-  fi
-  if ! curl -fsS --max-time 10 "https://ai.codey.info/engine/api/v1/status" >/dev/null 2>&1; then
-    echo "ALERT: public HTTPS check failed for https://ai.codey.info/engine/api/v1/status" >&2
     FAIL=1
   fi
 fi
@@ -68,16 +63,29 @@ if [ "${ROLE}" = "flux" ] || [ "${ROLE}" = "all" ]; then
     echo "ALERT: public HTTPS check failed for https://hub.tachos.co.uk/api/v1/ping" >&2
     FAIL=1
   fi
+
+  check_and_heal "codey-engine (loopback)" "http://127.0.0.1:4180/engine/api/v1/status" "codey-engine.service"
+  if ! curl -fsS --max-time 10 "https://ai.codey.info/engine/api/v1/status" >/dev/null 2>&1; then
+    echo "ALERT: public HTTPS check failed for https://ai.codey.info/engine/api/v1/status" >&2
+    FAIL=1
+  fi
 fi
 
-# SQLite quick integrity check across all present databases
-for db in \
-  /srv/ai/data/tachos-kb/tachos-kb.sqlite \
-  /srv/ai/data/codey-engine/tavern.db \
-  /srv/ai/data/orchestrator/orchestrator.db \
-  /srv/ai/data/orchestrator/health.db \
-  /srv/ai/data/orchestrator/invest.db
-do
+# SQLite quick integrity check across databases owned by this host role
+DB_LIST=()
+if [ "${ROLE}" = "spark" ] || [ "${ROLE}" = "all" ]; then
+  DB_LIST+=(/srv/ai/data/tachos-kb/tachos-kb.sqlite)
+fi
+if [ "${ROLE}" = "flux" ] || [ "${ROLE}" = "all" ]; then
+  DB_LIST+=(
+    /srv/ai/data/codey-engine/tavern.db
+    /srv/ai/data/orchestrator/orchestrator.db
+    /srv/ai/data/orchestrator/health.db
+    /srv/ai/data/orchestrator/invest.db
+  )
+fi
+
+for db in "${DB_LIST[@]}"; do
   if [ -f "${db}" ]; then
     RES=$(sqlite3 "${db}" "PRAGMA quick_check;" 2>&1 || true)
     if [ "${RES}" != "ok" ]; then
@@ -94,7 +102,7 @@ if [ "${DISK_PCT:-0}" -ge 85 ]; then
   FAIL=1
 fi
 
-FAILED_UNITS=$(systemctl --failed --no-legend 'tachos-*' 'codey-*' 'orchestrator-*' 'ai-*' || true)
+FAILED_UNITS=$(systemctl list-units --failed --no-legend --plain 'tachos-*' 'codey-*' 'orchestrator-*' 'ai-*' || true)
 if [ -n "${FAILED_UNITS}" ]; then
   echo "ALERT: failed systemd units detected:" >&2
   echo "${FAILED_UNITS}" >&2

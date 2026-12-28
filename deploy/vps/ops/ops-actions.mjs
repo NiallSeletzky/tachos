@@ -298,7 +298,7 @@ export function createOpsController(options = {}) {
         getDiskUsage(),
         runCmd(
           '/usr/bin/systemctl',
-          ['--failed', '--no-legend', 'tachos-*', 'codey-*', 'orchestrator-*', 'ai-*'],
+          ['list-units', '--failed', '--no-legend', '--plain', 'tachos-*', 'codey-*', 'orchestrator-*', 'ai-*'],
           { timeoutMs: 8000 }
         ),
         Promise.all(

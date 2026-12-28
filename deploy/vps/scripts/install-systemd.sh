@@ -45,11 +45,15 @@ if [ -f "${TACHOS_VPS}/sudoers/aiops-vps-ops" ]; then
   rm -f "${TMP_SUDOERS}"
 fi
 
-echo "==> Installing & validating Caddyfile"
-install -m 644 "${TACHOS_VPS}/Caddyfile" /etc/caddy/Caddyfile
-caddy validate --config /etc/caddy/Caddyfile
-if systemctl is-active --quiet caddy; then
-  systemctl reload caddy
+if [ "${1:-}" = "--install-caddyfile" ] || [ ! -f /etc/caddy/Caddyfile ]; then
+  echo "==> Installing & validating Caddyfile"
+  install -m 644 "${TACHOS_VPS}/Caddyfile" /etc/caddy/Caddyfile
+  caddy validate --config /etc/caddy/Caddyfile
+  if systemctl is-active --quiet caddy; then
+    systemctl reload caddy
+  fi
+else
+  echo "==> Preserving existing /etc/caddy/Caddyfile (pass --install-caddyfile to overwrite)"
 fi
 
 systemctl daemon-reload
