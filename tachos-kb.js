@@ -1306,6 +1306,7 @@
   }
 
   async function loadArticles() {
+    if (!kbGrid && !askForm) return;
     const params = new URLSearchParams();
     if (state.articleFilter.workArea) params.set('workArea', state.articleFilter.workArea);
     if (state.articleFilter.status) params.set('status', state.articleFilter.status);
@@ -1764,6 +1765,31 @@
     }
   }
 
+  const specialistChips = Array.from(document.querySelectorAll('[data-specialist-chip]'));
+  function syncSpecialistChips(selectedId) {
+    const activeId = selectedId || 'auto';
+    for (const btn of specialistChips) {
+      const isMatch = (btn.dataset.specialistChip || 'auto') === activeId;
+      btn.classList.toggle('is-active', isMatch);
+      btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    }
+  }
+
+  for (const btn of specialistChips) {
+    btn.addEventListener('click', () => {
+      const nextId = btn.dataset.specialistChip || 'auto';
+      if (askSpecialistSelect) askSpecialistSelect.value = nextId;
+      syncSpecialistChips(nextId);
+      if (askInput) askInput.focus();
+    });
+  }
+
+  if (askSpecialistSelect) {
+    askSpecialistSelect.addEventListener('change', () => {
+      syncSpecialistChips(askSpecialistSelect.value);
+    });
+  }
+
   if (askForm) {
     askForm.addEventListener('submit', handleAskSubmit);
   }
@@ -1777,6 +1803,7 @@
       }
       if (askSpecialistSelect && chip.dataset.kbSpecialist !== undefined) {
         askSpecialistSelect.value = chip.dataset.kbSpecialist;
+        syncSpecialistChips(chip.dataset.kbSpecialist);
       }
       handleAskSubmit(null);
     });
@@ -1937,6 +1964,7 @@
   }
 
   async function loadSpecialists() {
+    if (!forumSpecialistsGrid) return;
     renderSpecialistsGrid(SEEDED_SPECIALISTS);
     try {
       const data = await fetchJson(`${API_BASE}/specialists`, {}, 6000);
@@ -2195,6 +2223,7 @@
   }
 
   async function loadForumTopics(boardId = '') {
+    if (!forumTopicsGrid) return;
     const params = new URLSearchParams({ limit: '16' });
     if (boardId) params.set('boardId', String(boardId));
 
@@ -2676,12 +2705,19 @@
 
   function renderNewsWire(items) {
     if (!newsSection || !newsGrid) return;
+    const isBlogPage = document.body && document.body.classList.contains('blog-page');
     if (!Array.isArray(items) || items.length === 0) {
-      if (activeNewsCategory === 'all') {
+      if (activeNewsCategory === 'all' && !isBlogPage) {
         newsSection.hidden = true;
       } else {
         newsGrid.replaceChildren(
-          el('div', { className: 'kb-empty', textContent: 'No items in this category yet.' })
+          el('div', {
+            className: 'kb-empty',
+            textContent:
+              activeNewsCategory === 'all'
+                ? 'Live dispatches are temporarily unavailable — browse the Technical Register below or open the forum.'
+                : 'No items in this category yet.'
+          })
         );
       }
       return;
@@ -2741,16 +2777,19 @@
 
   async function loadNewsWire(category = activeNewsCategory) {
     if (!newsSection || !newsGrid) return;
+    const isBlogPage = document.body && document.body.classList.contains('blog-page');
     activeNewsCategory = category || 'all';
     if (newsRssLink) {
       newsRssLink.href = `${API_BASE}/news/rss.xml`;
     }
     try {
-      const qs = new URLSearchParams({ category: activeNewsCategory, limit: '6' });
+      const qs = new URLSearchParams({ category: activeNewsCategory, limit: isBlogPage ? '9' : '6' });
       const data = await fetchJson(`${API_BASE}/news?${qs.toString()}`, {}, 7000);
       renderNewsWire(Array.isArray(data?.items) ? data.items : []);
     } catch (_) {
-      if (activeNewsCategory === 'all') {
+      if (isBlogPage) {
+        renderNewsWire([]);
+      } else if (activeNewsCategory === 'all') {
         newsSection.hidden = true;
       }
     }

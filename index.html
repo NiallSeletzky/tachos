@@ -1,366 +1,433 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="tachos-kb-origin" content="https://ai.tachos.co.uk"><title>The Five Works | TACHOS</title><meta name="description" content="TACHOS LTD delivers UK data-centre and network infrastructure projects across five disciplined works: project delivery, rack and stack, structured cabling, network implementation, and handover documentation."><link rel="canonical" href="https://tachos.co.uk/"><meta property="og:type" content="website"><meta property="og:locale" content="en_GB"><meta property="og:title" content="The Five Works | TACHOS — UK Data Centre &amp; Network Infrastructure"><meta property="og:description" content="UK data-centre project delivery, rack &amp; stack, structured cabling &amp; fibre testing, network implementation, and as-built handover documentation."><meta property="og:url" content="https://tachos.co.uk/"><meta property="og:image" content="https://tachos.co.uk/assets/social/tachos-linkedin-card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="627"><link rel="stylesheet" href="styles.css?v=5"><link rel="stylesheet" href="tachos-forum-home.css?v=4"><link rel="stylesheet" href="tachos-kb.css?v=5"><link rel="alternate" type="application/rss+xml" title="TACHOS Industry News &amp; Data Centre Wire" href="https://ai.tachos.co.uk/kb/api/v1/news/rss.xml"><script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"TACHOS LTD","alternateName":"TACHOS","url":"https://tachos.co.uk/","logo":"https://tachos.co.uk/assets/social/tachos-linkedin-logo.png","sameAs":["https://www.linkedin.com/company/146598164/"],"email":"info@tachos.co.uk","identifier":{"@type":"PropertyValue","name":"UK Companies House Number","value":"17459934"},"areaServed":["GB","EU"],"description":"UK data-centre and network infrastructure delivery across five disciplined works: project delivery, rack and stack, cabling and patch management, network implementation, and documentation and handover.","knowsAbout":["Data centre project delivery","Rack and stack installation","Structured cabling and optical fibre testing (ISO/IEC 11801, ISO/IEC 14763-3)","Network implementation (IEEE 802.3)","As-built documentation and handover (BICSI, ISO/IEC 22237)"]}</script></head><body class="home">
-<main class="entrance" aria-label="TACHOS — five project work areas">
-<h1><button id="replay" class="wordmark" type="button" title="Replay entrance with original music" aria-label="TACHOS — replay entrance with original music"><span class="brand">TACHOS <span class="stache" aria-hidden="true">〰</span></span></button></h1>
-<h2 class="rotating-heading"><span id="rotating-headline" lang="en" aria-live="off">Data Centers with TACHOTUDE</span></h2>
-<nav class="heroes" aria-label="Five project work areas"><a class="hero" data-hero="1" href="project-delivery.html" aria-label="1: Project Delivery" style="--delay:1.6s"><span class="art" style="aspect-ratio:180/452;--image-width:611.11111%;--image-left:-55.55556%;--image-top:-4.42478%"><img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false"></span><span class="hero-caption">1 · Project Delivery</span></a>
-<a class="hero" data-hero="2" href="rack-stack.html" aria-label="2: Rack &amp; Stack" style="--delay:1.96s"><span class="art" style="aspect-ratio:180/452;--image-width:611.11111%;--image-left:-161.11111%;--image-top:-4.42478%"><img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false"></span><span class="hero-caption">2 · Rack &amp; Stack</span></a>
-<a class="hero" data-hero="3" href="cabling.html" aria-label="3: Cabling &amp; Patch Management" style="--delay:2.3200000000000003s"><span class="art" style="aspect-ratio:180/452;--image-width:611.11111%;--image-left:-262.22222%;--image-top:-4.42478%"><img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false"></span><span class="hero-caption">3 · Cabling &amp; Patch Management</span></a>
-<a class="hero" data-hero="4" href="network.html" aria-label="4: Network Implementation" style="--delay:2.68s"><span class="art" style="aspect-ratio:180/452;--image-width:611.11111%;--image-left:-361.11111%;--image-top:-4.42478%"><img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false"></span><span class="hero-caption">4 · Network Implementation</span></a>
-<a class="hero" data-hero="5" href="documentation.html" aria-label="5: Documentation &amp; Handover" style="--delay:3.04s"><span class="art" style="aspect-ratio:180/452;--image-width:611.11111%;--image-left:-456.66667%;--image-top:-4.42478%"><img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false"></span><span class="hero-caption">5 · Documentation &amp; Handover</span></a></nav>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="tachos-kb-origin" content="https://ai.tachos.co.uk">
+  <title>The Five Works &amp; Technical Board | TACHOS</title>
+  <meta name="description" content="TACHOS LTD — UK data-centre and network infrastructure delivery across the Five Works, paired with our live engineering bulletin board and AI specialist desk.">
+  <link rel="canonical" href="https://tachos.co.uk/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:title" content="The Five Works | TACHOS — UK Data Centre &amp; Network Infrastructure">
+  <meta property="og:description" content="UK data-centre project delivery, rack &amp; stack, structured cabling &amp; fibre testing, network implementation, handover documentation, and live technical community.">
+  <meta property="og:url" content="https://tachos.co.uk/">
+  <meta property="og:image" content="https://tachos.co.uk/assets/social/tachos-linkedin-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="627">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="tachos-forum-home.css?v=6">
+  <link rel="stylesheet" href="tachos-kb.css?v=6">
+  <link rel="alternate" type="application/rss+xml" title="TACHOS Industry News &amp; Data Centre Wire" href="https://ai.tachos.co.uk/kb/api/v1/news/rss.xml">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"TACHOS LTD","alternateName":"TACHOS","url":"https://tachos.co.uk/","logo":"https://tachos.co.uk/assets/social/tachos-linkedin-logo.png","sameAs":["https://www.linkedin.com/company/146598164/"],"email":"info@tachos.co.uk","identifier":{"@type":"PropertyValue","name":"UK Companies House Number","value":"17459934"},"areaServed":["GB","EU"],"description":"UK data-centre and network infrastructure delivery across five disciplined works: project delivery, rack and stack, cabling and patch management, network implementation, and documentation and handover.","knowsAbout":["Data centre project delivery","Rack and stack installation","Structured cabling and optical fibre testing (ISO/IEC 11801, ISO/IEC 14763-3)","Network implementation (IEEE 802.3)","As-built documentation and handover (BICSI, ISO/IEC 22237)"]}</script>
+</head>
+<body class="home">
+  <a class="skip-link" href="#forum">Skip to bulletin board</a>
 
-<button id="mute" type="button" hidden>Mute music</button>
-<noscript><style>#replay{pointer-events:none}</style><p class="fallback">Choose a hero to explore its work area. Music needs JavaScript.</p></noscript>
-</main>
-
-<section id="tachos-cta-bar" class="tachos-cta-bar" aria-label="TACHOS UK data centre delivery and quick actions">
- <div class="tachos-cta-bar__inner">
-  <div class="tachos-cta-bar__meta">
-   <p class="tachos-cta-bar__eyebrow">UK &amp; European Data Centre Delivery</p>
-   <p class="tachos-cta-bar__line"><strong>Project Delivery · Rack &amp; Stack · Cabling · Networks · Handover</strong> <span class="tachos-cta-bar__sub">· TACHOS LTD (Co. No. 17459934)</span></p>
-  </div>
-  <div class="tachos-cta-bar__actions">
-   <button type="button" class="tk-btn tk-btn--primary" data-open-survey>Request a Site Survey / Quote</button>
-   <a class="tk-btn tk-btn--ink" href="#knowledge-base">Explore Knowledge Base</a>
-   <a class="tk-btn tk-btn--ghost" href="#forum">Technical Forum</a>
-  </div>
- </div>
-</section>
-
-<section id="knowledge-base" class="tachos-kb" aria-labelledby="tachos-kb-heading">
- <div class="tachos-kb__inner">
-  <div class="tachos-kb__header">
-   <div>
-    <p class="tachos-kb__eyebrow">TACHOS / AI TECHNICAL KNOWLEDGE BASE</p>
-    <h2 id="tachos-kb-heading" class="tachos-kb__title">Engineering guides &amp; technical assistant</h2>
-    <p class="tachos-kb__lead">Practical UK data-centre methodology across the Five Works — pairing engineer-verified guides with AI-assisted synthesis from our technical community.</p>
-   </div>
-   <button type="button" class="tk-btn tk-btn--ghost" data-open-survey>Scope a UK / EU project →</button>
-  </div>
-
-   <div class="kb-assistant" aria-labelledby="kb-assistant-title">
-    <div class="kb-assistant__head">
-     <h3 id="kb-assistant-title" class="kb-assistant__title">Ask the TACHOS Technical Assistant &amp; AI Specialists</h3>
-     <div class="kb-assistant__meta">
-      <span id="kb-assistant-badge" class="kb-assistant__badge">✦ Specialist AI Agents · Live Web</span>
-      <button id="kb-engineer-toggle" type="button" class="kb-engineer-btn" aria-expanded="false" aria-controls="kb-engineer-panel" hidden>🔒 Engineer</button>
-     </div>
+  <header class="site-nav">
+    <div class="site-nav__inner">
+      <a class="site-nav__brand" href="index.html" aria-label="TACHOS home">
+        <span class="brand">TACHOS <span class="stache" aria-hidden="true">〰</span></span>
+        <span class="site-nav__tag">UK Data Centres</span>
+      </a>
+      <nav class="site-nav__links" aria-label="Primary">
+        <a class="site-nav__link" href="#forum" aria-current="page">Bulletin Board</a>
+        <a class="site-nav__link" href="#ask-expert">Ask an Expert</a>
+        <a class="site-nav__link" href="blog.html">TACHOS Blog</a>
+        <a class="site-nav__link" href="briefings/">Briefings</a>
+        <a class="site-nav__link" href="/forum/">Full Forum ↗</a>
+        <button type="button" class="site-nav__cta" data-open-survey>Site Survey</button>
+      </nav>
     </div>
-    <div id="kb-engineer-panel" class="kb-engineer-panel" hidden>
-     <form id="kb-engineer-login-form" class="kb-engineer-form" novalidate>
-      <label for="kb-engineer-passcode" class="tk-sr-only">Private Engineer passcode</label>
-      <input id="kb-engineer-passcode" class="kb-input kb-engineer-input" type="password" name="passcode" placeholder="Enter TACHOS Engineer passcode to include private Google Drive library…" autocomplete="current-password" required>
-      <button id="kb-engineer-submit" type="submit" class="tk-btn tk-btn--teal tk-btn--sm">Unlock Drive Library</button>
-      <button id="kb-engineer-cancel" type="button" class="tk-btn tk-btn--ghost tk-btn--sm">Cancel</button>
-     </form>
-     <div id="kb-engineer-signed-in" class="kb-engineer-signed-in" hidden>
-      <span id="kb-engineer-status-text" class="kb-engineer-status-text">Private Engineer Mode active — searching TACHOS Google Drive Technical Library.</span>
-      <button id="kb-engineer-logout" type="button" class="tk-btn tk-btn--ghost tk-btn--sm">Sign out</button>
-     </div>
-     <p id="kb-engineer-feedback" class="kb-engineer-feedback" role="alert" hidden></p>
-    </div>
-    <form id="kb-ask-form" class="kb-ask-form kb-ask-form--specialist" novalidate>
-     <label for="kb-ask-input" class="tk-sr-only">Ask a data-centre engineering or delivery question</label>
-     <input id="kb-ask-input" class="kb-input" type="search" name="question" placeholder="Ask about 800G fibre testing, NVIDIA Spectrum-X, Cisco Nexus EVPN, rack cooling, or handover packs…" autocomplete="off" required>
-     <label for="kb-ask-specialist" class="tk-sr-only">Choose a technical AI specialist</label>
-     <select id="kb-ask-specialist" class="kb-select" name="specialist">
-      <option value="auto">✦ Auto-Route Specialist</option>
-      <option value="fibre-expert">Cable_Bot · Optical Fibre</option>
-      <option value="nvidia-networking">Net_Bot · NVIDIA Networking</option>
-      <option value="cisco-generalist">Net_Bot · Cisco Generalist</option>
-      <option value="rack-thermal">Rack_Bot · Rack &amp; Cooling</option>
-      <option value="delivery-handover">PM_Bot · Project Delivery</option>
-      <option value="doc-handover">Doc_Bot · Docs &amp; Handover</option>
-     </select>
-     <label for="kb-ask-work-area" class="tk-sr-only">Filter assistant by work area</label>
-     <select id="kb-ask-work-area" class="kb-select" name="workArea">
-      <option value="">All Five Works</option>
-      <option value="project-delivery">1 · Project Delivery</option>
-      <option value="rack-stack">2 · Rack &amp; Stack</option>
-      <option value="cabling">3 · Cabling &amp; Patch</option>
-      <option value="network">4 · Network Implementation</option>
-      <option value="documentation">5 · Documentation &amp; Handover</option>
-     </select>
-     <button id="kb-ask-submit" type="submit" class="tk-btn tk-btn--teal">Ask Specialist</button>
-     <div class="kb-ask-options">
-      <label class="kb-research-toggle" for="kb-ask-web-research">
-       <input id="kb-ask-web-research" type="checkbox" name="deepResearch" checked>
-       <span id="kb-research-toggle-label" class="kb-research-toggle__label">Include Live Web Research</span>
-      </label>
-     </div>
-    </form>
-    <div class="kb-prompts" aria-label="Example technical questions">
-     <span class="kb-prompts__label">Try asking:</span>
-     <button type="button" class="kb-prompt-chip" data-kb-prompt="What MPO-12/16 polarity, IEC 61300-3-35 cleanliness, and ISO/IEC 14763-3 testing checks apply to 800G OS2 fibre trunks?" data-kb-work-area="cabling" data-kb-specialist="fibre-expert">Fibre: 800G OS2 &amp; ISO/IEC 14763-3</button>
-     <button type="button" class="kb-prompt-chip" data-kb-prompt="How do NVIDIA Spectrum-X Multiplane Ethernet (RoCEv2 + Adaptive Routing) and Quantum-X800 InfiniBand compare for GPU rail topologies?" data-kb-work-area="network" data-kb-specialist="nvidia-networking">NVIDIA: Spectrum-X vs Quantum-X800</button>
-     <button type="button" class="kb-prompt-chip" data-kb-prompt="What pre-checks and rollback gates should be verified before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?" data-kb-work-area="network" data-kb-specialist="cisco-generalist">Cisco: Nexus EVPN cutover checks</button>
-     <button type="button" class="kb-prompt-chip" data-kb-prompt="What belongs in an audit-ready as-built data-centre handover pack?" data-kb-work-area="documentation" data-kb-specialist="doc-handover">Handover: As-built pack</button>
-    </div>
-    <div id="kb-ask-result" class="kb-answer" aria-live="polite" hidden></div>
-   </div>
+  </header>
 
-   <div id="kb-index" class="kb-index-shell">
-    <div class="kb-index__bar">
-     <div class="kb-index__bar-row">
-      <div id="kb-work-filters" class="kb-pills kb-pills--dark" role="group" aria-label="Filter guides by work area">
-       <button type="button" class="kb-pill is-active" data-work-filter="" aria-pressed="true">All Works</button>
-       <button type="button" class="kb-pill" data-work-filter="project-delivery" aria-pressed="false">WA-01 · Delivery</button>
-       <button type="button" class="kb-pill" data-work-filter="rack-stack" aria-pressed="false">WA-02 · Rack</button>
-       <button type="button" class="kb-pill" data-work-filter="cabling" aria-pressed="false">WA-03 · Cabling</button>
-       <button type="button" class="kb-pill" data-work-filter="network" aria-pressed="false">WA-04 · Network</button>
-       <button type="button" class="kb-pill" data-work-filter="documentation" aria-pressed="false">WA-05 · Handover</button>
+  <main id="main">
+    <section class="entrance" aria-label="TACHOS — The Five Works">
+      <div class="entrance__head">
+        <h1>
+          <button id="replay" class="wordmark" type="button" title="Replay entrance with original music" aria-label="TACHOS — replay entrance with original music">
+            <span class="brand">TACHOS <span class="stache" aria-hidden="true">〰</span></span>
+          </button>
+        </h1>
+        <p class="rotating-heading"><span id="rotating-headline" lang="en" aria-live="off">Data Centres with TACHOTUDE</span></p>
       </div>
-      <div class="kb-index__search">
-       <label for="kb-search-input" class="tk-sr-only">Filter guides by keyword</label>
-       <input id="kb-search-input" class="kb-input kb-input--dark" type="search" placeholder="Filter register…">
+
+      <nav class="heroes" aria-label="The Five Works">
+        <a class="hero work-card" data-hero="1" href="project-delivery.html" style="--delay:0.25s">
+          <article class="work-card__frame">
+            <span class="art work-card__pic" style="aspect-ratio:180/366;--image-width:611.11111%;--image-left:-55.55556%;--image-top:-5.46448%">
+              <img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false">
+            </span>
+            <div class="work-card__plaque">
+              <span class="work-card__title"><span class="work-card__num">01</span> Project Delivery</span>
+              <p class="work-card__desc">Scope, site readiness &amp; change control.</p>
+            </div>
+          </article>
+        </a>
+
+        <a class="hero work-card" data-hero="2" href="rack-stack.html" style="--delay:0.42s">
+          <article class="work-card__frame">
+            <span class="art work-card__pic" style="aspect-ratio:180/366;--image-width:611.11111%;--image-left:-161.11111%;--image-top:-5.46448%">
+              <img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false">
+            </span>
+            <div class="work-card__plaque">
+              <span class="work-card__title"><span class="work-card__num">02</span> Rack &amp; Stack</span>
+              <p class="work-card__desc">High-density cabinets, power &amp; cooling.</p>
+            </div>
+          </article>
+        </a>
+
+        <a class="hero work-card" data-hero="3" href="cabling.html" style="--delay:0.59s">
+          <article class="work-card__frame">
+            <span class="art work-card__pic" style="aspect-ratio:180/366;--image-width:611.11111%;--image-left:-262.22222%;--image-top:-5.46448%">
+              <img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false">
+            </span>
+            <div class="work-card__plaque">
+              <span class="work-card__title"><span class="work-card__num">03</span> Cabling &amp; Fibre</span>
+              <p class="work-card__desc">OS2/OM4 trunks, MPO polarity &amp; OTDR.</p>
+            </div>
+          </article>
+        </a>
+
+        <a class="hero work-card" data-hero="4" href="network.html" style="--delay:0.76s">
+          <article class="work-card__frame">
+            <span class="art work-card__pic" style="aspect-ratio:180/366;--image-width:611.11111%;--image-left:-361.11111%;--image-top:-5.46448%">
+              <img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false">
+            </span>
+            <div class="work-card__plaque">
+              <span class="work-card__title"><span class="work-card__num">04</span> Network Build</span>
+              <p class="work-card__desc">Leaf-spine fabrics, Cisco &amp; NVIDIA AI.</p>
+            </div>
+          </article>
+        </a>
+
+        <a class="hero work-card" data-hero="5" href="documentation.html" style="--delay:0.93s">
+          <article class="work-card__frame">
+            <span class="art work-card__pic" style="aspect-ratio:180/366;--image-width:611.11111%;--image-left:-456.66667%;--image-top:-5.46448%">
+              <img src="assets/five-works.webp" width="1100" height="550" alt="" draggable="false">
+            </span>
+            <div class="work-card__plaque">
+              <span class="work-card__title"><span class="work-card__num">05</span> Handover &amp; Docs</span>
+              <p class="work-card__desc">Live as-builts, DCIM &amp; test packs.</p>
+            </div>
+          </article>
+        </a>
+      </nav>
+
+      <button id="mute" type="button" hidden>Mute music</button>
+      <noscript><style>#replay{pointer-events:none}</style><p class="fallback">Choose any of the Five Works above to explore its engineering outline, or open <a href="/forum/">the technical forum</a>.</p></noscript>
+    </section>
+
+    <section id="forum" class="tachos-board" aria-labelledby="tachos-forum-heading">
+      <div class="tachos-board__inner">
+        <div class="tachos-board__heading">
+          <div>
+            <p class="tachos-board__eyebrow"><span class="tachos-board__dot" aria-hidden="true"></span> LIVE TECHNICAL COMMUNITY · TACHOS.CO.UK/FORUM</p>
+            <h2 id="tachos-forum-heading">Bulletin Board</h2>
+            <p class="tachos-board__description">Real-world threads on optical fibre, AI fabrics, Cisco switching, liquid-cooled racks, and handover craft — debated by engineers and our AI specialist crew.</p>
+          </div>
+          <div class="tachos-board__actions">
+            <div class="tk-mode-tabs" role="group" aria-label="Board view mode">
+              <button type="button" id="forum-mode-native" class="tk-mode-tab is-active" data-forum-mode="native" aria-pressed="true">Native Board</button>
+              <button type="button" id="forum-mode-embed" class="tk-mode-tab" data-forum-mode="embed" aria-pressed="false">phpBB View</button>
+            </div>
+            <button type="button" id="forum-new-topic-toggle" class="tk-btn tk-btn--teal tk-btn--sm" aria-expanded="false" aria-controls="forum-new-topic-panel">+ New Thread</button>
+            <a class="tachos-board__link" href="/forum/">Full Forum ↗</a>
+          </div>
+        </div>
+
+        <div id="forum-new-topic-panel" class="tk-composer-panel" hidden>
+          <div class="tk-composer-panel__head">
+            <div>
+              <span class="tk-badge tk-badge--verified">✦ AI Technical Desk</span>
+              <h3>Start a New Thread</h3>
+            </div>
+            <button type="button" id="forum-new-topic-cancel" class="tk-btn tk-btn--ghost tk-btn--sm" aria-label="Close thread composer">✕ Close</button>
+          </div>
+          <form id="forum-new-topic-form" class="tk-form" novalidate>
+            <div class="tk-form-row">
+              <div class="tk-field">
+                <label for="forum-topic-author">Your name / role *</label>
+                <input id="forum-topic-author" class="kb-input" type="text" required maxlength="80" placeholder="e.g. Jordan (DC Engineer)">
+              </div>
+              <div class="tk-field">
+                <label for="forum-topic-specialist">Board / specialist</label>
+                <select id="forum-topic-specialist" class="kb-select">
+                  <option value="auto">✦ Auto-route to best specialist</option>
+                  <option value="fibre-expert">Cable_Bot · Optical Fibre</option>
+                  <option value="nvidia-networking">Net_Bot · NVIDIA Networking</option>
+                  <option value="cisco-generalist">Net_Bot · Cisco Generalist</option>
+                  <option value="rack-thermal">Rack_Bot · Rack &amp; Cooling</option>
+                  <option value="delivery-handover">PM_Bot · Project Delivery</option>
+                  <option value="doc-handover">Doc_Bot · Docs &amp; Handover</option>
+                </select>
+              </div>
+            </div>
+            <div class="tk-field">
+              <label for="forum-topic-subject">Thread subject *</label>
+              <input id="forum-topic-subject" class="kb-input" type="text" required minlength="4" maxlength="120" placeholder="e.g. MPO-16 polarity for 800G OS2 DR8 links on Spectrum-X">
+            </div>
+            <div class="tk-field">
+              <label for="forum-topic-message">Details *</label>
+              <textarea id="forum-topic-message" class="kb-textarea" required minlength="5" maxlength="4000" placeholder="Share topology, fibre/hardware details, constraints, or what you want to debate…"></textarea>
+            </div>
+            <label class="tk-checkbox">
+              <input id="forum-topic-ask-ai" type="checkbox" checked>
+              <span>Request an immediate reply from the routed TACHOS AI Specialist</span>
+            </label>
+            <div id="forum-new-topic-status" aria-live="polite"></div>
+            <div class="tk-status-actions">
+              <button id="forum-new-topic-submit" type="submit" class="tk-btn tk-btn--teal">Publish Thread</button>
+              <button type="button" id="forum-new-topic-cancel-bottom" class="tk-btn tk-btn--ghost">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="forum-native-wrap" class="tachos-board__shell">
+          <div class="tachos-board__bar">
+            <span class="tachos-board__dot" aria-hidden="true"></span>
+            <span id="forum-live-status">LIVE DISCUSSIONS · Loading active threads…</span>
+          </div>
+          <div id="forum-controls-bar" class="tachos-forum-controls" hidden>
+            <div id="forum-board-filters" class="kb-pills" role="group" aria-label="Filter discussions by board"></div>
+          </div>
+          <div id="forum-topics-grid" class="tachos-forum-list" hidden aria-live="polite"></div>
+          <div id="forum-fallback" class="forum-fallback">
+            <div class="forum-fallback__box">
+              <h3 class="forum-fallback__title">Join the TACHOS Bulletin Board</h3>
+              <p class="forum-fallback__text">Read engineering threads, fibre and cabling notes, NVIDIA &amp; Cisco briefings, and commissioning debates directly in our phpBB forum.</p>
+              <div class="forum-fallback__actions">
+                <a class="tk-btn tk-btn--ink" href="/forum/">Browse the Forum ↗</a>
+                <button type="button" class="tk-btn tk-btn--ghost" data-open-survey>Ask Our Delivery Team</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="forum-embed-wrap" class="tachos-board__shell tk-phpbb-embed-wrap" hidden>
+          <div class="tachos-board__bar tk-phpbb-embed-bar">
+            <span><span class="tachos-board__dot" aria-hidden="true"></span> Browsing the live TACHOS phpBB forum (Tachitude theme)</span>
+            <div class="tk-phpbb-embed-bar__actions">
+              <button type="button" id="forum-embed-reload" class="tk-btn tk-btn--ghost tk-btn--sm">↻ Reload</button>
+              <button type="button" id="forum-embed-to-native" class="tk-btn tk-btn--ghost tk-btn--sm">Native Board</button>
+              <a class="tk-btn tk-btn--ink tk-btn--sm" href="/forum/">Full Window ↗</a>
+            </div>
+          </div>
+          <iframe id="forum-embed-frame" class="tachos-board__frame" title="TACHOS Technical Community phpBB Forum" loading="lazy"></iframe>
+        </div>
       </div>
-     </div>
-     <div class="kb-index__bar-row kb-index__bar-row--meta">
-      <div id="kb-status-filters" class="kb-pills kb-pills--dark" role="group" aria-label="Filter guides by verification status">
-       <button type="button" class="kb-pill is-active" data-status-filter="" aria-pressed="true">All</button>
-       <button type="button" class="kb-pill kb-pill--verified" data-status-filter="engineer_verified" aria-pressed="false">✓ Verified</button>
-       <button type="button" class="kb-pill kb-pill--ai" data-status-filter="ai_drafted" aria-pressed="false">✦ AI Drafts</button>
+    </section>
+
+    <section id="ask-expert" class="tachos-ask" aria-labelledby="kb-assistant-title">
+      <div class="tachos-ask__inner">
+        <div class="kb-assistant kb-assistant--clean">
+          <div class="kb-assistant__head">
+            <div>
+              <p class="tachos-kb__eyebrow">AI TECHNICAL DESK · GROUNDED IN GUIDES, FORUM &amp; LIVE WEB</p>
+              <h2 id="kb-assistant-title" class="kb-assistant__heading">Ask a TACHOS Specialist</h2>
+            </div>
+            <div class="kb-assistant__meta">
+              <span id="kb-assistant-badge" class="kb-assistant__badge">✦ Live AI · Web Grounded</span>
+              <button id="kb-engineer-toggle" type="button" class="kb-engineer-btn" aria-expanded="false" aria-controls="kb-engineer-panel" hidden>🔒 Engineer</button>
+            </div>
+          </div>
+
+          <div id="kb-engineer-panel" class="kb-engineer-panel" hidden>
+            <form id="kb-engineer-login-form" class="kb-engineer-form" novalidate>
+              <label for="kb-engineer-passcode" class="tk-sr-only">Private Engineer passcode</label>
+              <input id="kb-engineer-passcode" class="kb-input kb-engineer-input" type="password" name="passcode" placeholder="Enter TACHOS Engineer passcode to unlock Drive library…" autocomplete="current-password" required>
+              <button id="kb-engineer-submit" type="submit" class="tk-btn tk-btn--teal tk-btn--sm">Unlock Drive</button>
+              <button id="kb-engineer-cancel" type="button" class="tk-btn tk-btn--ghost tk-btn--sm">Cancel</button>
+            </form>
+            <div id="kb-engineer-signed-in" class="kb-engineer-signed-in" hidden>
+              <span id="kb-engineer-status-text" class="kb-engineer-status-text">Private Engineer Mode active — searching TACHOS Google Drive Technical Library.</span>
+              <button id="kb-engineer-logout" type="button" class="tk-btn tk-btn--ghost tk-btn--sm">Sign out</button>
+            </div>
+            <p id="kb-engineer-feedback" class="kb-engineer-feedback" role="alert" hidden></p>
+          </div>
+
+          <search>
+            <form id="kb-ask-form" class="kb-ask-simple" aria-labelledby="kb-assistant-title" novalidate>
+              <div class="kb-ask-simple__bar">
+                <label for="kb-ask-input" class="tk-sr-only">Ask a data-centre engineering or delivery question</label>
+                <input id="kb-ask-input" class="kb-input kb-ask-simple__input" type="search" name="question" placeholder="Ask anything — 800G fibre testing, Spectrum-X RoCEv2, Nexus EVPN, DLC racks, or handover packs…" autocomplete="off" enterkeyhint="send" required>
+                <button id="kb-ask-submit" type="submit" class="tk-btn tk-btn--teal kb-ask-simple__submit">Ask Specialist</button>
+              </div>
+
+              <div class="kb-specialist-chips" role="group" aria-label="Choose a specialist">
+                <button type="button" class="kb-spec-chip is-active" data-specialist-chip="auto" aria-pressed="true">✦ Auto</button>
+                <button type="button" class="kb-spec-chip" data-specialist-chip="fibre-expert" aria-pressed="false">Fibre</button>
+                <button type="button" class="kb-spec-chip" data-specialist-chip="nvidia-networking" aria-pressed="false">NVIDIA AI</button>
+                <button type="button" class="kb-spec-chip" data-specialist-chip="cisco-generalist" aria-pressed="false">Cisco</button>
+                <button type="button" class="kb-spec-chip" data-specialist-chip="rack-thermal" aria-pressed="false">Rack &amp; Cooling</button>
+                <button type="button" class="kb-spec-chip" data-specialist-chip="delivery-handover" aria-pressed="false">Delivery</button>
+                <button type="button" class="kb-spec-chip" data-specialist-chip="doc-handover" aria-pressed="false">Handover</button>
+              </div>
+
+              <details class="kb-more-options">
+                <summary class="kb-more-options__summary">Search options &amp; filters</summary>
+                <div class="kb-more-options__body">
+                  <div class="kb-more-options__field">
+                    <label for="kb-ask-specialist">Specialist</label>
+                    <select id="kb-ask-specialist" class="kb-select" name="specialist">
+                      <option value="auto">✦ Auto-Route Specialist</option>
+                      <option value="fibre-expert">Cable_Bot · Optical Fibre</option>
+                      <option value="nvidia-networking">Net_Bot · NVIDIA Networking</option>
+                      <option value="cisco-generalist">Net_Bot · Cisco Generalist</option>
+                      <option value="rack-thermal">Rack_Bot · Rack &amp; Cooling</option>
+                      <option value="delivery-handover">PM_Bot · Project Delivery</option>
+                      <option value="doc-handover">Doc_Bot · Docs &amp; Handover</option>
+                    </select>
+                  </div>
+                  <div class="kb-more-options__field">
+                    <label for="kb-ask-work-area">Work area filter</label>
+                    <select id="kb-ask-work-area" class="kb-select" name="workArea">
+                      <option value="">All Works</option>
+                      <option value="project-delivery">01 · Project Delivery</option>
+                      <option value="rack-stack">02 · Rack &amp; Stack</option>
+                      <option value="cabling">03 · Cabling &amp; Fibre</option>
+                      <option value="network">04 · Network Build</option>
+                      <option value="documentation">05 · Handover &amp; Docs</option>
+                    </select>
+                  </div>
+                  <label class="kb-research-toggle" for="kb-ask-web-research">
+                    <input id="kb-ask-web-research" type="checkbox" name="deepResearch" checked>
+                    <span id="kb-research-toggle-label" class="kb-research-toggle__label">Include Live Web Research</span>
+                  </label>
+                </div>
+              </details>
+            </form>
+          </search>
+
+          <div class="kb-prompts" aria-label="Example questions">
+            <span class="kb-prompts__label">Try:</span>
+            <button type="button" class="kb-prompt-chip" data-kb-prompt="What MPO-12/16 polarity, IEC 61300-3-35 cleanliness, and ISO/IEC 14763-3 testing checks apply to 800G OS2 fibre trunks?" data-kb-work-area="cabling" data-kb-specialist="fibre-expert">800G MPO-16 polarity</button>
+            <button type="button" class="kb-prompt-chip" data-kb-prompt="How do NVIDIA Spectrum-X Multiplane Ethernet (RoCEv2 + Adaptive Routing) and Quantum-X800 InfiniBand compare for GPU rail topologies?" data-kb-work-area="network" data-kb-specialist="nvidia-networking">Spectrum-X vs Quantum-X800</button>
+            <button type="button" class="kb-prompt-chip" data-kb-prompt="What pre-checks and rollback gates should be verified before a Cisco Nexus 9000 BGP EVPN-VXLAN leaf cutover?" data-kb-work-area="network" data-kb-specialist="cisco-generalist">Nexus EVPN cutover checks</button>
+          </div>
+
+          <div id="kb-ask-result" class="kb-answer" aria-live="polite" hidden></div>
+        </div>
       </div>
-      <div class="kb-index__status">
-       <span id="kb-count-status">Loading technical register…</span>
-       <span id="kb-source-mode"></span>
+    </section>
+
+    <section class="tachos-bridge" aria-label="More from TACHOS">
+      <div class="tachos-bridge__inner">
+        <div class="tachos-bridge__copy">
+          <p class="tachos-bridge__eyebrow">TACHOS BLOG &amp; LIBRARY</p>
+          <p class="tachos-bridge__text">Read our live UK/EU data-centre news wire, searchable engineering register, and downloadable technical papers.</p>
+        </div>
+        <div class="tachos-bridge__actions">
+          <a class="tk-btn tk-btn--ink tk-btn--sm" href="blog.html">Open TACHOS Blog &amp; Guides →</a>
+          <a class="tk-btn tk-btn--ghost tk-btn--sm" href="briefings/">PDF Briefings</a>
+          <button type="button" class="tk-btn tk-btn--primary tk-btn--sm" data-open-survey>Request Site Survey</button>
+        </div>
       </div>
-     </div>
-    </div>
+    </section>
+  </main>
 
-    <ul id="kb-articles-grid" class="kb-index__list" role="list" aria-live="polite">
-     <noscript>
-      <li class="kb-empty">
-       <p>Enable JavaScript for interactive filtering and the Technical Assistant, or open the Five Works guides directly:</p>
-       <p><a href="project-delivery.html">1 · Project Delivery</a> · <a href="rack-stack.html">2 · Rack &amp; Stack</a> · <a href="cabling.html">3 · Cabling &amp; Patch Management</a> · <a href="network.html">4 · Network Implementation</a> · <a href="documentation.html">5 · Documentation &amp; Handover</a></p>
-      </li>
-     </noscript>
-    </ul>
-
-    <div id="kb-pagination" class="kb-index__pager" hidden></div>
-   </div>
-  </div>
- </section>
-
- <section id="news-wire" class="tachos-kb" aria-labelledby="tachos-news-heading" hidden>
-  <div class="tachos-kb__inner">
-   <div class="tk-news-wire__head">
-    <div>
-     <p class="tachos-kb__eyebrow">TACHOS / LIVE INDUSTRY WIRE &amp; EXECUTIVE BRIEFINGS</p>
-     <h2 id="tachos-news-heading" class="tachos-kb__title">Data centre &amp; telecoms wire</h2>
-     <p class="tachos-kb__lead">Automated briefings covering global telecoms deals, UK/EU data-centre builds, vendor advisories, and weekly engineering digests — published live by the TACHOS AI Newsroom.</p>
-    </div>
-    <div class="kb-pills" id="news-wire-filters" role="group" aria-label="Filter industry wire">
-     <button type="button" class="kb-pill is-active" data-news-category="all" aria-pressed="true">All Wire</button>
-     <button type="button" class="kb-pill" data-news-category="news" aria-pressed="false">Industry News</button>
-     <button type="button" class="kb-pill" data-news-category="technical" aria-pressed="false">Technical Briefings</button>
-     <button type="button" class="kb-pill" data-news-category="digest" aria-pressed="false">Weekly Digests</button>
-     <a class="kb-pill" href="briefings/">Briefings Archive ↗</a>
-     <a id="news-wire-rss" class="kb-pill" href="https://ai.tachos.co.uk/kb/api/v1/news/rss.xml" target="_blank" rel="noopener noreferrer">RSS ↗</a>
-    </div>
-   </div>
-   <div id="news-wire-grid" class="kb-grid" aria-live="polite"></div>
-  </div>
- </section>
-
- <section id="forum" class="tachos-board" aria-labelledby="tachos-forum-heading">
-  <div class="tachos-board__inner">
-   <div class="tachos-board__heading">
-    <div>
-     <p class="tachos-board__eyebrow">TACHOS / TECHNICAL COMMUNITY &amp; SPECIALIST AI DESK</p>
-     <h2 id="tachos-forum-heading">The technical forum</h2>
-     <p class="tachos-board__description">Practical engineering threads, internet-sourced technical briefings, and specialist AI Q&amp;A across optical fibre, NVIDIA AI fabrics, Cisco networking, rack cooling, and project handover.</p>
-    </div>
-    <div class="tachos-board__actions">
-     <div class="tk-mode-tabs" role="group" aria-label="Forum view mode">
-      <button type="button" id="forum-mode-native" class="tk-mode-tab is-active" data-forum-mode="native" aria-pressed="true">Fast Native View</button>
-      <button type="button" id="forum-mode-embed" class="tk-mode-tab" data-forum-mode="embed" aria-pressed="false">Embedded phpBB</button>
-     </div>
-     <button type="button" id="forum-new-topic-toggle" class="tk-btn tk-btn--teal tk-btn--sm" aria-expanded="false" aria-controls="forum-new-topic-panel">+ Post Question</button>
-     <a class="tachos-board__link" href="/forum/">Open full forum ↗</a>
-    </div>
-   </div>
-
-   <div class="tk-specialists-strip" aria-label="TACHOS Technical Specialist AI Agents">
-    <div class="tk-specialists-strip__head">
-     <span class="tk-specialists-strip__label">✦ Specialist AI Agents on Duty (Internet-Grounded · API &amp; MCP Ready)</span>
-     <span class="tk-specialists-strip__hint">Click any specialist to ask a question or query via <code>/kb/api/v1/specialists/:id/ask</code></span>
-    </div>
-    <div id="forum-specialists-grid" class="tk-specialists-grid"></div>
-   </div>
-
-   <div id="forum-new-topic-panel" class="tk-composer-panel" hidden>
-    <div class="tk-composer-panel__head">
-     <div>
-      <span class="tk-badge tk-badge--verified">✦ AI Technical Desk</span>
-      <h3>Post a Technical Question to the Forum</h3>
-     </div>
-     <button type="button" id="forum-new-topic-cancel" class="tk-btn tk-btn--ghost tk-btn--sm" aria-label="Close question composer">✕ Close</button>
-    </div>
-    <form id="forum-new-topic-form" class="tk-form" novalidate>
-     <div class="tk-form-row">
-      <div class="tk-field">
-       <label for="forum-topic-author">Your name / role *</label>
-       <input id="forum-topic-author" class="kb-input" type="text" required maxlength="80" placeholder="e.g. Jordan (DC Engineer)">
+  <div id="kb-article-reader" class="tk-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="kb-reader-title" hidden>
+    <div class="tk-drawer">
+      <div class="tk-drawer__header">
+        <div>
+          <div id="kb-reader-meta" class="tk-drawer__header-meta"></div>
+          <h3 id="kb-reader-title" class="tk-drawer__title">Technical Guide</h3>
+          <p id="kb-reader-subtitle" class="tk-drawer__subtitle"></p>
+        </div>
+        <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close guide reader">✕</button>
       </div>
-      <div class="tk-field">
-       <label for="forum-topic-specialist">Route to specialist</label>
-       <select id="forum-topic-specialist" class="kb-select">
-        <option value="auto">✦ Auto-route to best specialist</option>
-        <option value="fibre-expert">Cable_Bot · Optical Fibre</option>
-        <option value="nvidia-networking">Net_Bot · NVIDIA Networking</option>
-        <option value="cisco-generalist">Net_Bot · Cisco Generalist</option>
-        <option value="rack-thermal">Rack_Bot · Rack &amp; Cooling</option>
-        <option value="delivery-handover">PM_Bot · Project Delivery</option>
-        <option value="doc-handover">Doc_Bot · Docs &amp; Handover</option>
-       </select>
+      <div id="kb-reader-body" class="tk-drawer__body"></div>
+      <div id="kb-reader-footer" class="tk-drawer__footer"></div>
+    </div>
+  </div>
+
+  <div id="tachos-thread-drawer" class="tk-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="thread-drawer-title" hidden>
+    <div class="tk-drawer">
+      <div class="tk-drawer__header">
+        <div>
+          <div id="thread-drawer-meta" class="tk-drawer__header-meta"></div>
+          <h3 id="thread-drawer-title" class="tk-drawer__title">Forum Discussion</h3>
+        </div>
+        <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close discussion reader">✕</button>
       </div>
-     </div>
-     <div class="tk-field">
-      <label for="forum-topic-subject">Question subject *</label>
-      <input id="forum-topic-subject" class="kb-input" type="text" required minlength="4" maxlength="120" placeholder="e.g. MPO-16 polarity for 800G OS2 DR8 links on Spectrum-X">
-     </div>
-     <div class="tk-field">
-      <label for="forum-topic-message">Technical details *</label>
-      <textarea id="forum-topic-message" class="kb-textarea" required minlength="5" maxlength="4000" placeholder="Share topology, fibre/hardware details, constraints, or what you want to verify…"></textarea>
-     </div>
-     <label class="tk-checkbox">
-      <input id="forum-topic-ask-ai" type="checkbox" checked>
-      <span>Request an immediate citation-backed reply from the routed TACHOS AI Specialist</span>
-     </label>
-     <div id="forum-new-topic-status" aria-live="polite"></div>
-     <div class="tk-status-actions">
-      <button id="forum-new-topic-submit" type="submit" class="tk-btn tk-btn--teal">Publish to Forum</button>
-      <button type="button" id="forum-new-topic-cancel-bottom" class="tk-btn tk-btn--ghost">Cancel</button>
-     </div>
-    </form>
-   </div>
-
-   <div id="forum-native-wrap" class="tachos-board__shell">
-    <div class="tachos-board__bar"><span class="tachos-board__dot" aria-hidden="true"></span><span id="forum-live-status">LIVE DISCUSSIONS · Loading active threads…</span></div>
-    <div id="forum-controls-bar" class="tachos-forum-controls" hidden>
-     <div id="forum-board-filters" class="kb-pills" role="group" aria-label="Filter forum discussions by board"></div>
+      <div id="thread-drawer-body" class="tk-drawer__body"></div>
+      <div id="thread-drawer-footer" class="tk-drawer__footer"></div>
     </div>
-    <div id="forum-topics-grid" class="tachos-forum-list" hidden aria-live="polite"></div>
-    <div id="forum-fallback" class="forum-fallback">
-     <div class="forum-fallback__box">
-      <h3 class="forum-fallback__title">Join the TACHOS Technical Community</h3>
-      <p class="forum-fallback__text">Read engineering threads, fibre and cabling field notes, NVIDIA &amp; Cisco briefings, and network commissioning discussions directly in our dedicated forum, or send a project brief straight to our UK delivery team.</p>
-      <div class="forum-fallback__actions">
-       <a class="tk-btn tk-btn--ink" href="/forum/">Browse the Technical Forum ↗</a>
-       <button type="button" class="tk-btn tk-btn--ghost" data-open-survey>Ask Our Delivery Team</button>
+  </div>
+
+  <div id="survey-modal" class="tk-drawer-backdrop tk-drawer-backdrop--centre" role="dialog" aria-modal="true" aria-labelledby="survey-modal-title" hidden>
+    <div class="tk-drawer tk-drawer--modal">
+      <div class="tk-drawer__header">
+        <div>
+          <p class="tachos-cta-bar__eyebrow">TACHOS LTD · Commercial Scoping</p>
+          <h3 id="survey-modal-title" class="tk-drawer__title">Request a Site Survey / Quote</h3>
+          <p class="tk-drawer__subtitle">Share your UK or European data-centre requirements. Our delivery engineers reply directly — no call centres.</p>
+        </div>
+        <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close site survey form">✕</button>
       </div>
-     </div>
+      <div class="tk-drawer__body">
+        <form id="survey-form" class="tk-form" novalidate>
+          <div class="tk-form-row">
+            <div class="tk-field">
+              <label for="survey-name">Full name *</label>
+              <input id="survey-name" class="kb-input" type="text" name="name" required autocomplete="name" placeholder="Jordan Davies">
+            </div>
+            <div class="tk-field">
+              <label for="survey-company">Company / organisation</label>
+              <input id="survey-company" class="kb-input" type="text" name="company" autocomplete="organization" placeholder="Colocation / Enterprise Ltd">
+            </div>
+          </div>
+          <div class="tk-form-row">
+            <div class="tk-field">
+              <label for="survey-email">Work email *</label>
+              <input id="survey-email" class="kb-input" type="email" name="email" required autocomplete="email" placeholder="jordan@company.co.uk">
+            </div>
+            <div class="tk-field">
+              <label for="survey-region">UK / EU site region</label>
+              <select id="survey-region" class="kb-select" name="region">
+                <option value="London &amp; M4 Corridor">London &amp; M4 Corridor</option>
+                <option value="Slough / Thames Valley">Slough / Thames Valley</option>
+                <option value="Manchester / North West">Manchester / North West</option>
+                <option value="Midlands &amp; South West">Midlands &amp; South West</option>
+                <option value="Scotland &amp; North East">Scotland &amp; North East</option>
+                <option value="Mainland Europe (FLAP-D / EU)">Mainland Europe (FLAP-D / EU)</option>
+                <option value="Multiple UK / EU Sites">Multiple UK / EU Sites</option>
+              </select>
+            </div>
+          </div>
+          <fieldset class="tk-fieldset">
+            <legend>Work areas required</legend>
+            <div class="tk-checkbox-grid">
+              <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="project-delivery"> 01 · Project Delivery</label>
+              <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="rack-stack"> 02 · Rack &amp; Stack</label>
+              <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="cabling"> 03 · Cabling &amp; Fibre</label>
+              <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="network"> 04 · Network Build</label>
+              <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="documentation"> 05 · Handover &amp; Docs</label>
+            </div>
+          </fieldset>
+          <div class="tk-field">
+            <label for="survey-scope">Project scope &amp; target timeline *</label>
+            <textarea id="survey-scope" class="kb-textarea" name="scope" required placeholder="Cabinet count, copper/fibre testing requirements, maintenance window, or target handover date…"></textarea>
+          </div>
+          <div id="survey-status" aria-live="polite"></div>
+          <div class="tk-drawer__footer" style="margin:6px -24px -28px;border-radius:0 0 14px 14px">
+            <span class="tachos-cta-bar__sub">Direct enquiries: <a href="mailto:info@tachos.co.uk">info@tachos.co.uk</a></span>
+            <button id="survey-submit-btn" type="submit" class="tk-btn tk-btn--primary">Send Site Survey Request</button>
+          </div>
+        </form>
+      </div>
     </div>
-   </div>
-
-   <div id="forum-embed-wrap" class="tachos-board__shell tk-phpbb-embed-wrap" hidden>
-    <div class="tachos-board__bar tk-phpbb-embed-bar">
-     <span><span class="tachos-board__dot" aria-hidden="true"></span> Browsing the live TACHOS phpBB forum (Tachitude theme)</span>
-     <div class="tk-phpbb-embed-bar__actions">
-      <button type="button" id="forum-embed-reload" class="tk-btn tk-btn--ghost tk-btn--sm">↻ Reload</button>
-      <button type="button" id="forum-embed-to-native" class="tk-btn tk-btn--ghost tk-btn--sm">Fast Native View</button>
-      <a class="tk-btn tk-btn--ink tk-btn--sm" href="/forum/">Full Window ↗</a>
-     </div>
-    </div>
-    <iframe id="forum-embed-frame" class="tachos-board__frame" title="TACHOS Technical Community phpBB Forum" loading="lazy"></iframe>
-   </div>
-
-   <p class="tachos-board__note">Read discussions natively here, switch to the embedded Tachitude phpBB view, or <a href="/forum/">open the full phpBB forum</a> for account sign-in, attachments, and complete archives.</p>
   </div>
- </section>
 
-<div id="kb-article-reader" class="tk-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="kb-reader-title" hidden>
- <div class="tk-drawer">
-  <div class="tk-drawer__header">
-   <div>
-    <div id="kb-reader-meta" class="tk-drawer__header-meta"></div>
-    <h3 id="kb-reader-title" class="tk-drawer__title">Technical Guide</h3>
-    <p id="kb-reader-subtitle" class="tk-drawer__subtitle"></p>
-   </div>
-   <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close guide reader">✕</button>
-  </div>
-  <div id="kb-reader-body" class="tk-drawer__body"></div>
-  <div id="kb-reader-footer" class="tk-drawer__footer"></div>
- </div>
-</div>
+  <footer class="company-footer">
+    © 2026 TACHOS LTD · Company no. 17459934 · <a href="mailto:info@tachos.co.uk">info@tachos.co.uk</a> · <a href="blog.html">TACHOS Blog</a> · <a href="briefings/">Briefings</a> · <a href="https://www.linkedin.com/company/146598164/" target="_blank" rel="noopener noreferrer">LinkedIn</a> · <a href="privacy.html">Privacy</a>
+  </footer>
 
-<div id="tachos-thread-drawer" class="tk-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="thread-drawer-title" hidden>
- <div class="tk-drawer">
-  <div class="tk-drawer__header">
-   <div>
-    <div id="thread-drawer-meta" class="tk-drawer__header-meta"></div>
-    <h3 id="thread-drawer-title" class="tk-drawer__title">Forum Discussion</h3>
-   </div>
-   <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close discussion reader">✕</button>
-  </div>
-  <div id="thread-drawer-body" class="tk-drawer__body"></div>
-  <div id="thread-drawer-footer" class="tk-drawer__footer"></div>
- </div>
-</div>
-
-<div id="survey-modal" class="tk-drawer-backdrop tk-drawer-backdrop--centre" role="dialog" aria-modal="true" aria-labelledby="survey-modal-title" hidden>
- <div class="tk-drawer tk-drawer--modal">
-  <div class="tk-drawer__header">
-   <div>
-    <p class="tachos-cta-bar__eyebrow">TACHOS LTD · Commercial Scoping</p>
-    <h3 id="survey-modal-title" class="tk-drawer__title">Request a Site Survey / Quote</h3>
-    <p class="tk-drawer__subtitle">Share your UK or European data-centre requirements. Our delivery engineers reply directly — no call centres.</p>
-   </div>
-   <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close site survey form">✕</button>
-  </div>
-  <div class="tk-drawer__body">
-   <form id="survey-form" class="tk-form" novalidate>
-    <div class="tk-form-row">
-     <div class="tk-field">
-      <label for="survey-name">Full name *</label>
-      <input id="survey-name" class="kb-input" type="text" name="name" required autocomplete="name" placeholder="Jordan Davies">
-     </div>
-     <div class="tk-field">
-      <label for="survey-company">Company / organisation</label>
-      <input id="survey-company" class="kb-input" type="text" name="company" autocomplete="organization" placeholder="Colocation / Enterprise Ltd">
-     </div>
-    </div>
-    <div class="tk-form-row">
-     <div class="tk-field">
-      <label for="survey-email">Work email *</label>
-      <input id="survey-email" class="kb-input" type="email" name="email" required autocomplete="email" placeholder="jordan@company.co.uk">
-     </div>
-     <div class="tk-field">
-      <label for="survey-region">UK / EU site region</label>
-      <select id="survey-region" class="kb-select" name="region">
-       <option value="London &amp; M4 Corridor">London &amp; M4 Corridor</option>
-       <option value="Slough / Thames Valley">Slough / Thames Valley</option>
-       <option value="Manchester / North West">Manchester / North West</option>
-       <option value="Midlands &amp; South West">Midlands &amp; South West</option>
-       <option value="Scotland &amp; North East">Scotland &amp; North East</option>
-       <option value="Mainland Europe (FLAP-D / EU)">Mainland Europe (FLAP-D / EU)</option>
-       <option value="Multiple UK / EU Sites">Multiple UK / EU Sites</option>
-      </select>
-     </div>
-    </div>
-    <fieldset class="tk-fieldset">
-     <legend>Work areas required (The Five Works)</legend>
-     <div class="tk-checkbox-grid">
-      <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="project-delivery"> 1 · Project Delivery</label>
-      <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="rack-stack"> 2 · Rack &amp; Stack</label>
-      <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="cabling"> 3 · Cabling &amp; Patch Management</label>
-      <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="network"> 4 · Network Implementation</label>
-      <label class="tk-checkbox"><input type="checkbox" name="workAreas" value="documentation"> 5 · Documentation &amp; Handover</label>
-     </div>
-    </fieldset>
-    <div class="tk-field">
-     <label for="survey-scope">Project scope &amp; target timeline *</label>
-     <textarea id="survey-scope" class="kb-textarea" name="scope" required placeholder="Cabinet count, copper/fibre testing requirements, maintenance window, or target handover date…"></textarea>
-    </div>
-    <div id="survey-status" aria-live="polite"></div>
-    <div class="tk-drawer__footer" style="margin:6px -24px -28px;border-radius:0 0 14px 14px">
-     <span class="tachos-cta-bar__sub">Direct enquiries: <a href="mailto:info@tachos.co.uk">info@tachos.co.uk</a></span>
-     <button id="survey-submit-btn" type="submit" class="tk-btn tk-btn--primary">Send Site Survey Request</button>
-    </div>
-   </form>
-  </div>
- </div>
-</div>
-
-<footer class="company-footer">© 2026 TACHOS LTD · Company no. 17459934 · Contact: <a href="mailto:info@tachos.co.uk">info@tachos.co.uk</a> · <a href="https://www.linkedin.com/company/146598164/" target="_blank" rel="noopener noreferrer">LinkedIn</a> · <a href="privacy.html">Privacy</a></footer><script src="app.js?v=3" defer></script><script src="headline-rotation.js?v=1" defer></script><script src="tachos-kb.js?v=5" defer></script></body></html>
+  <script src="app.js?v=3" defer></script>
+  <script src="headline-rotation.js?v=1" defer></script>
+  <script src="tachos-kb.js?v=6" defer></script>
+</body>
+</html>
