@@ -678,6 +678,154 @@ footer {
   border-radius: 16px;
 }
 
+/* ==========================================================================
+   Subpage Heading Artwork Plates (Dispatches, PDF Briefings, Five Works, Survey)
+   ========================================================================== */
+.page-plate-hero {
+  background: var(--cream);
+  border-bottom: 1px solid var(--rule);
+  padding: clamp(20px, 3vw, 34px) 20px clamp(24px, 3.6vw, 40px);
+}
+
+.page-plate-hero__inner {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+}
+
+.page-plate-hero__frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px;
+  background: var(--card);
+  border: 1.5px solid var(--rule);
+  border-radius: 16px;
+  box-shadow: 0 5px 22px rgb(25 39 51 / 6%), inset 0 1px 0 rgb(255 255 255 / 85%);
+  align-items: stretch;
+}
+
+.page-plate-hero__pic {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: clip;
+  border-radius: 10px;
+  border: 1px solid var(--rule-strong);
+  background: var(--ink);
+}
+
+.page-plate-hero__pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.page-plate-hero__plaque {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(18px, 2.6vw, 30px);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.page-plate-hero__title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 2.9vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.page-plate-hero__lead {
+  margin: 0;
+  font-size: clamp(0.92rem, 1.3vw, 1rem);
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.page-plate-hero__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Five Works subpage heading card */
+.work-hero {
+  display: grid;
+  grid-template-columns: 185px minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px;
+  margin: 0 0 28px;
+  background: var(--card);
+  border: 1.5px solid var(--rule);
+  border-radius: 16px;
+  box-shadow: 0 5px 22px rgb(25 39 51 / 6%), inset 0 1px 0 rgb(255 255 255 / 85%);
+  align-items: stretch;
+}
+
+.work-hero__pic {
+  width: 100%;
+  align-self: center;
+}
+
+.work-hero__plaque {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: clamp(18px, 2.5vw, 28px);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.work-hero__plaque .eyebrow { margin: 0; }
+.work-hero__plaque h1 { margin: 0; }
+.work-hero__plaque .lead { margin: 0; font-size: clamp(1rem, 1.5vw, 1.18rem); }
+
+.work-hero__summary {
+  margin: 6px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.94rem;
+  line-height: 1.58;
+  color: var(--ink);
+}
+
+.stage-nav a[aria-current="page"] {
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* Site Survey modal framed artwork banner */
+.survey-modal__banner {
+  margin: 0 0 16px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+
+.survey-modal__banner img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 6;
+  max-height: 175px;
+  object-fit: cover;
+  object-position: center 32%;
+  border-radius: 8px;
+  border: 1px solid var(--rule-strong);
+}
+
 /* Responsive breakpoints */
 @media (max-width: 980px) {
   .heroes {
@@ -688,7 +836,8 @@ footer {
 
 @media (max-width: 860px) {
   .feature-plate__frame,
-  .feature-plate--reverse .feature-plate__frame {
+  .feature-plate--reverse .feature-plate__frame,
+  .page-plate-hero__frame {
     grid-template-columns: 1fr;
     gap: 10px;
     padding: 10px;
@@ -702,6 +851,7 @@ footer {
 @media (max-width: 640px) {
   .entrance { padding: 20px 14px 24px; }
   .feature-plates { padding: 22px 14px 34px; }
+  .page-plate-hero { padding: 16px 14px 24px; }
   .heroes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
@@ -715,6 +865,15 @@ footer {
   .work-card__plaque { padding: 8px; }
   .work-card__title { font-size: 0.82rem; }
   .work-card__desc { font-size: 0.72rem; }
+  .work-hero {
+    grid-template-columns: 1fr;
+    padding: 10px;
+    gap: 10px;
+  }
+  .work-hero__pic {
+    max-width: 180px;
+    margin-inline: auto;
+  }
   .site-nav__inner { padding: 10px 14px; }
   .site-nav__link { padding: 5px 9px; font-size: 0.82rem; }
   .site-nav__cta { padding: 6px 11px; font-size: 0.8rem; }

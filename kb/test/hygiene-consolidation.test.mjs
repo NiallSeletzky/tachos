@@ -285,6 +285,28 @@ test('Frontend layout, Ask-first ordering without category pills, single-link Fi
   assert.match(blogHtml, /id="kb-index"/);
   assert.match(blogHtml, /id="kb-pagination"/);
 
+  // Each subpage must carry its corresponding front-page heading artwork
+  assert.match(blogHtml, /class="page-plate-hero"[\s\S]*assets\/plate-dispatches\.webp[^>]*fetchpriority="high"/);
+  assert.match(blogHtml, /id="survey-modal"[\s\S]*assets\/plate-survey\.webp[^>]*fetchpriority="low"/);
+  assert.match(html, /id="survey-modal"[\s\S]*assets\/plate-survey\.webp[^>]*fetchpriority="low"/);
+
+  const briefingsHtml = fs.readFileSync(path.join(REPO_ROOT, 'briefings', 'index.html'), 'utf8');
+  assert.match(briefingsHtml, /class="page-plate-hero"[\s\S]*\.\.\/assets\/plate-briefings\.webp[^>]*fetchpriority="high"/);
+
+  const fiveWorkOffsets = {
+    'project-delivery.html': '-55.55556%',
+    'rack-stack.html': '-161.11111%',
+    'cabling.html': '-262.22222%',
+    'network.html': '-361.11111%',
+    'documentation.html': '-456.66667%'
+  };
+  for (const [file, leftOffset] of Object.entries(fiveWorkOffsets)) {
+    const workHtml = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+    assert.match(workHtml, /class="work-hero"/, `Expected .work-hero on ${file}`);
+    assert.ok(workHtml.includes(`--image-left:${leftOffset}`), `Expected Five Works crop ${leftOffset} on ${file}`);
+    assert.match(workHtml, /assets\/five-works\.webp[^>]*fetchpriority="high"/, `Expected high-priority five-works.webp on ${file}`);
+  }
+
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
   assert.doesNotMatch(js, /kb-badge/);
   assert.match(css, /\.tk-news-card__meta\s*\{[^}]*color:\s*var\(--muted\)/);

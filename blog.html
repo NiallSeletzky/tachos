@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <link rel="stylesheet" href="tachos-kb.css?v=8">
   <link rel="alternate" type="application/rss+xml" title="TACHOS Industry News &amp; Data Centre Wire" href="https://ai.tachos.co.uk/kb/api/v1/news/rss.xml">
 </head>
@@ -41,17 +41,24 @@
   </header>
 
   <main id="main">
-    <section class="blog-hero" aria-labelledby="blog-hero-title">
-      <div class="blog-hero__inner">
-        <div>
-          <p class="tachos-kb__eyebrow">TACHOS LTD · UK &amp; EU INFRASTRUCTURE</p>
-          <h1 id="blog-hero-title" class="blog-hero__title">Data-centre dispatches &amp; technical guides</h1>
-          <p class="blog-hero__lead">Live UK &amp; EU telecoms and hyperscale infrastructure updates, peer-edited optical briefings, and our searchable engineering register across the Five Works.</p>
-        </div>
-        <div class="blog-hero__actions">
-          <a class="tk-btn tk-btn--teal tk-btn--sm" href="#kb-index">Jump to Register ↓</a>
-          <a class="tk-btn tk-btn--ghost tk-btn--sm" href="index.html#ask-expert">Ask an Expert</a>
-          <a class="tk-btn tk-btn--ghost tk-btn--sm" href="briefings/">PDF Briefings ↗</a>
+    <section class="page-plate-hero" aria-labelledby="blog-hero-title">
+      <div class="page-plate-hero__inner">
+        <div class="page-plate-hero__frame">
+          <span class="page-plate-hero__pic">
+            <img src="assets/plate-dispatches.webp" width="1200" height="675" alt="Classical TACHOS chronicler surveying luminous fibre-optic links across European data-centre halls" fetchpriority="high">
+          </span>
+          <div class="page-plate-hero__plaque">
+            <div>
+              <p class="feature-plate__eyebrow">01 · LIVE UK &amp; EU WIRE + ENGINEERING REGISTER</p>
+              <h1 id="blog-hero-title" class="page-plate-hero__title">Data-centre dispatches &amp; technical guides</h1>
+              <p class="page-plate-hero__lead">Live UK &amp; EU telecoms and hyperscale infrastructure updates, peer-edited optical briefings, and our searchable engineering register across the Five Works.</p>
+            </div>
+            <div class="page-plate-hero__actions">
+              <a class="tk-btn tk-btn--teal tk-btn--sm" href="#kb-index">Jump to Register ↓</a>
+              <a class="tk-btn tk-btn--ghost tk-btn--sm" href="index.html#ask-expert">Ask an Expert</a>
+              <a class="tk-btn tk-btn--ghost tk-btn--sm" href="briefings/">PDF Briefings ↗</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -182,6 +189,9 @@
         <button type="button" class="tk-drawer__close" data-close-drawer aria-label="Close site survey form">✕</button>
       </div>
       <div class="tk-drawer__body">
+        <figure class="survey-modal__banner">
+          <img src="assets/plate-survey.webp" width="1200" height="675" alt="TACHOS field engineers with surveying instruments overlooking a high-density server hall" loading="lazy" fetchpriority="low">
+        </figure>
         <form id="survey-form" class="tk-form" novalidate>
           <div class="tk-form-row">
             <div class="tk-field">
