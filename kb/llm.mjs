@@ -29,6 +29,22 @@ const SECONDARY_CONSULT_PROMPT = [
   '- Never fabricate vendor part numbers or unverified test thresholds.'
 ].join('\n');
 
+const RETIRED_MODEL_MIGRATIONS = Object.freeze({
+  'claude-sonnet-4-20250514': 'claude-sonnet-5-6',
+  'claude-sonnet-4-0': 'claude-sonnet-5-6',
+  'claude-sonnet-4-5': 'claude-sonnet-5-6',
+  'claude-sonnet-4-5-20250929': 'claude-sonnet-5-6',
+  'claude-3-5-haiku-latest': 'claude-haiku-5-5',
+  'claude-3-5-haiku-20241022': 'claude-haiku-5-5',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-3.8-flash'
+});
+
+function migrateRetiredModel(modelName = '') {
+  const clean = String(modelName || '').trim();
+  return RETIRED_MODEL_MIGRATIONS[clean] || clean;
+}
+
 function buildProviderConfig(name, env = process.env, explicitModel = '') {
   const anthropicKey = String(env.ANTHROPIC_API_KEY || '').trim();
   const xaiKey = String(env.XAI_API_KEY || '').trim();
@@ -41,7 +57,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'anthropic' && anthropicKey) {
     return {
       provider: 'anthropic',
-      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-sonnet-5-6').trim(),
+      model: migrateRetiredModel(explicitModel || env.ANTHROPIC_MODEL || 'claude-sonnet-5-6'),
       isMock: false,
       apiKey: anthropicKey,
       baseUrl: String(env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '')
@@ -51,7 +67,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'xai' && xaiKey) {
     return {
       provider: 'xai',
-      model: explicitModel || String(env.XAI_MODEL || 'grok-3-mini').trim(),
+      model: migrateRetiredModel(explicitModel || env.XAI_MODEL || 'grok-3-mini'),
       isMock: false,
       apiKey: xaiKey,
       baseUrl: String(env.XAI_BASE_URL || 'https://api.x.ai/v1').replace(/\/+$/, '')
@@ -61,7 +77,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'openai' && openaiKey) {
     return {
       provider: 'openai',
-      model: explicitModel || String(env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
+      model: migrateRetiredModel(explicitModel || env.OPENAI_MODEL || 'gpt-4o-mini'),
       isMock: false,
       apiKey: openaiKey,
       baseUrl: String(env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '')
@@ -71,7 +87,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'gemini' && geminiKey) {
     return {
       provider: 'gemini',
-      model: explicitModel || String(env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+      model: migrateRetiredModel(explicitModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
       isMock: false,
       apiKey: geminiKey,
       baseUrl: String(env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '')
@@ -1110,7 +1126,7 @@ function buildTieredCandidates({ tier = 'standard', env = process.env } = {}) {
         return { ...cfg, model: 'claude-haiku-5-5' };
       }
       if (cfg.provider === 'anthropic' && env.ANTHROPIC_FAST_MODEL) {
-        return { ...cfg, model: String(env.ANTHROPIC_FAST_MODEL).trim() };
+        return { ...cfg, model: migrateRetiredModel(env.ANTHROPIC_FAST_MODEL) };
       }
       return cfg;
     });
