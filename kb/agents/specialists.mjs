@@ -6,6 +6,7 @@
 // 4. Live Internet Research (RSS/Atom feeds, HN Algolia, Tavily/Brave/Serper/Perplexity/xAI/IETF/Wikipedia)
 
 import { answerQuestion, TACHOS_DISCLAIMER } from '../llm.mjs';
+import { routeSpecialistWithDecisions } from '../gemini-client.mjs';
 import { researchWeb } from '../research/web-researcher.mjs';
 import { parseFeedXml } from './dc-feeds.mjs';
 import { matchesKeyword, stripHtmlSafe } from '../sanitize.mjs';
@@ -375,6 +376,47 @@ export function routeQuestionToSpecialist(question, { workArea = '', preferredSp
   };
 }
 
+export async function routeQuestionToSpecialistSmart(
+  question,
+  { workArea = '', preferredSpecialist = '', env = process.env, fetchImpl = globalThis.fetch } = {}
+) {
+  const base = routeQuestionToSpecialist(question, { workArea, preferredSpecialist });
+  if (
+    base.reason === 'explicit_selection' ||
+    base.reason === 'direct_mention' ||
+    (base.reason === 'domain_keyword_match' && base.confidence >= 0.72)
+  ) {
+    return base;
+  }
+
+  try {
+    const decision = await routeSpecialistWithDecisions({
+      question,
+      specialists: SPECIALIST_ROSTER,
+      env,
+      fetchImpl,
+      signal: AbortSignal.timeout(8_000)
+    });
+    const picked = decision ? getSpecialist(decision.specialistId) : null;
+    if (picked && decision.confidence >= 0.55) {
+      return {
+        specialist: picked,
+        confidence: Number(decision.confidence.toFixed(2)),
+        reason: 'gemini_decisions_routing',
+        matchedKeywords: base.matchedKeywords || [],
+        scores: Object.entries(decision.probabilities || {}).map(([id, p]) => ({
+          id,
+          score: Number((Number(p) * 100).toFixed(1))
+        }))
+      };
+    }
+  } catch {
+    // Graceful fallback to deterministic keyword/workArea routing when offline or API fails.
+  }
+
+  return base;
+}
+
 function scoreItemForSpecialist(item, specialist) {
   const hay = `${item.title || ''} ${item.summary || ''}`.toLowerCase();
   let score = 0;
@@ -528,7 +570,12 @@ export async function askSpecialist({
 }) {
   const routing = specialist
     ? { specialist, confidence: 1, reason: 'explicit_object', matchedKeywords: [] }
-    : routeQuestionToSpecialist(question, { workArea, preferredSpecialist: specialistId });
+    : await routeQuestionToSpecialistSmart(question, {
+        workArea,
+        preferredSpecialist: specialistId,
+        env,
+        fetchImpl
+      });
   const chosen = routing.specialist;
   const effectiveWorkArea = workArea || chosen.workArea;
 
