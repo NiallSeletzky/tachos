@@ -25,7 +25,7 @@ deployment:
     - /bin/cp -f sitemap.xml "$DEPLOYPATH"
     - /bin/cp -f robots.txt "$DEPLOYPATH"
     - /bin/cp -f llms.txt "$DEPLOYPATH"
-    - /bin/cp -f assets/five-works.webp "$DEPLOYPATH/assets/"
+    - /bin/cp -f assets/*.webp "$DEPLOYPATH/assets/"
     - 'if [ -d assets/social ]; then /bin/mkdir -p "$DEPLOYPATH/assets/social"; /bin/cp -f assets/social/*.png "$DEPLOYPATH/assets/social/" 2>/dev/null || true; fi'
     - 'if [ -d briefings ]; then /bin/mkdir -p "$DEPLOYPATH/briefings"; /bin/cp -f briefings/*.html "$DEPLOYPATH/briefings/" 2>/dev/null || true; /bin/cp -f briefings/*.pdf "$DEPLOYPATH/briefings/" 2>/dev/null || true; fi'
     - export KBAPP=/home/tachosco/apps/tachos-kb

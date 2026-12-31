@@ -242,7 +242,7 @@ test('Frontend layout, Ask-first ordering without category pills, single-link Fi
   const js = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.js'), 'utf8');
   const css = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.css'), 'utf8');
 
-  assert.match(html, /tachos-kb\.css\?v=7/);
+  assert.match(html, /tachos-kb\.css\?v=8/);
   assert.match(html, /tachos-kb\.js\?v=7/);
   assert.match(html, /id="forum"/);
   assert.match(html, /id="ask-expert"/);
@@ -259,6 +259,19 @@ test('Frontend layout, Ask-first ordering without category pills, single-link Fi
   assert.ok(askIdx > 0 && forumIdx > askIdx, 'Expected #ask-expert to appear before #forum on index.html');
   assert.doesNotMatch(html, /data-specialist-chip=/, 'Expected category/specialist pills removed from Ask a Specialist');
 
+  // Three full-width feature plates must follow #forum in order: Dispatches & Guides -> Request Site Survey -> PDF Briefings
+  const dispIdx = html.indexOf('id="dispatches-guides"');
+  const surveyIdx = html.indexOf('id="site-survey"');
+  const pdfIdx = html.indexOf('id="pdf-briefings"');
+  assert.ok(dispIdx > forumIdx, 'Expected Data-centre dispatches & technical guides plate after #forum');
+  assert.ok(surveyIdx > dispIdx, 'Expected Request Site Survey plate after Dispatches & Guides');
+  assert.ok(pdfIdx > surveyIdx, 'Expected PDF Briefings plate after Request Site Survey');
+  assert.doesNotMatch(html, /TACHOS Blog/i, 'Expected unified "Data-centre dispatches & technical guides" wording without "TACHOS Blog"');
+
+  for (const plate of ['plate-dispatches.webp', 'plate-survey.webp', 'plate-briefings.webp']) {
+    assert.ok(fs.existsSync(path.join(REPO_ROOT, 'assets', plate)), `Expected assets/${plate} to exist`);
+  }
+
   // Each of the Five Works must be linked exactly once on the homepage (from the 5 hero cards)
   for (const workHref of ['project-delivery.html', 'rack-stack.html', 'cabling.html', 'network.html', 'documentation.html']) {
     const matches = html.match(new RegExp(`href="${workHref}"`, 'g')) || [];
@@ -266,7 +279,7 @@ test('Frontend layout, Ask-first ordering without category pills, single-link Fi
   }
 
   // Live News Wire & Technical Register live on dedicated blog.html
-  assert.match(blogHtml, /tachos-kb\.css\?v=6/);
+  assert.match(blogHtml, /tachos-kb\.css\?v=8/);
   assert.match(blogHtml, /tachos-kb\.js\?v=6/);
   assert.match(blogHtml, /id="news-wire"/);
   assert.match(blogHtml, /id="kb-index"/);
