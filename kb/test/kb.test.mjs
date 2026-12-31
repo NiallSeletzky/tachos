@@ -812,5 +812,89 @@ test('answerQuestion fails over automatically when primary LLM provider errors a
   assert.match(devTimer, /OnCalendar=\*-\*-\*\s+08,16:15:00/);
 });
 
+test('runCurator automatically syncs Public Reference Google Drive folders when credentials are present and skips cleanly otherwise', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tachos-curator-drive-'));
+  const dbPath = path.join(dir, 'kb.sqlite');
+  try {
+    // 1. No credentials -> skips cleanly with driveSync: null and no warnings
+    const skipped = await runCurator({
+      dbPath,
+      skipForumSync: true,
+      skipFeeds: true,
+      defaultSaPath: path.join(dir, 'missing-sa.json'),
+      env: {}
+    });
+    assert.equal(skipped.driveSync, null);
+    assert.deepEqual(skipped.warnings, []);
+
+    // 2. With access token -> indexes new technical markdown doc incrementally
+    const mockFetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/drive/v3/files/folder-test-1')) {
+        return new Response(
+          JSON.stringify({
+            id: 'folder-test-1',
+            name: '01_Data_Centres_And_Fibre',
+            mimeType: 'application/vnd.google-apps.folder'
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (u.includes('/drive/v3/files?')) {
+        return new Response(
+          JSON.stringify({
+            files: [
+              {
+                id: 'doc-cpo-001',
+                name: 'CPO-1600G-Testing-Notes.md',
+                mimeType: 'text/markdown',
+                size: '240',
+                modifiedTime: '2026-12-31T12:00:00.000Z',
+                webViewLink: 'https://drive.google.com/file/d/doc-cpo-001/view'
+              }
+            ]
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (u.includes('/drive/v3/files/doc-cpo-001?alt=media')) {
+        return new Response(
+          '# CPO 1.6T Optical Testing Notes\n\nVerify MPO-16 polarity, IEC 61300-3-35 end-face cleanliness, and bidirectional OLTS/OTDR loss budgets before commissioning.',
+          { status: 200, headers: { 'content-type': 'text/markdown' } }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    const synced = await runCurator({
+      dbPath,
+      skipForumSync: true,
+      skipFeeds: true,
+      driveFolderIds: ['folder-test-1'],
+      env: { TACHOS_GDRIVE_ACCESS_TOKEN: 'test-access-token' },
+      fetchImpl: mockFetch
+    });
+    assert.equal(synced.driveSync.scanned, 1);
+    assert.equal(synced.driveSync.ingested, 1);
+    assert.equal(synced.driveSync.errors, 0);
+
+    // 3. Second run with same modifiedTime -> skips unchanged file incrementally
+    const second = await runCurator({
+      dbPath,
+      skipForumSync: true,
+      skipFeeds: true,
+      driveFolderIds: ['folder-test-1'],
+      env: { TACHOS_GDRIVE_ACCESS_TOKEN: 'test-access-token' },
+      fetchImpl: mockFetch
+    });
+    assert.equal(second.driveSync.scanned, 1);
+    assert.equal(second.driveSync.ingested, 0);
+    assert.equal(second.driveSync.skipped, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
 
 
