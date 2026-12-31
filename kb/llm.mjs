@@ -1,4 +1,11 @@
 import { WORKING_BASIS_NOTICE } from './store.mjs';
+import {
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_GEMINI_FRONTIER_MODEL,
+  createGeminiInteraction,
+  migrateGeminiModel,
+  normalizeGeminiBaseUrl
+} from './gemini-client.mjs';
 
 export const TACHOS_DISCLAIMER =
   'AI-assisted technical reference based on TACHOS guides and community threads. Verify against approved client designs, site standards, and manufacturer instructions.';
@@ -36,12 +43,13 @@ const RETIRED_MODEL_MIGRATIONS = Object.freeze({
   'claude-sonnet-4-5-20250929': 'claude-sonnet-5-6',
   'claude-3-5-haiku-latest': 'claude-haiku-5-5',
   'claude-3-5-haiku-20241022': 'claude-haiku-5-5',
-  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
-  'gemini-2.5-pro': 'gemini-3.8-flash'
+  'gemini-2.5-flash': DEFAULT_GEMINI_MODEL,
+  'gemini-2.5-pro': DEFAULT_GEMINI_FRONTIER_MODEL
 });
 
 function migrateRetiredModel(modelName = '') {
   const clean = String(modelName || '').trim();
+  if (clean.startsWith('gemini-')) return migrateGeminiModel(clean);
   return RETIRED_MODEL_MIGRATIONS[clean] || clean;
 }
 
@@ -87,10 +95,10 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'gemini' && geminiKey) {
     return {
       provider: 'gemini',
-      model: migrateRetiredModel(explicitModel || env.GEMINI_MODEL || 'gemini-3.5-flash-lite'),
+      model: migrateRetiredModel(explicitModel || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL),
       isMock: false,
       apiKey: geminiKey,
-      baseUrl: String(env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '')
+      baseUrl: normalizeGeminiBaseUrl(env.GEMINI_BASE_URL, { beta: false })
     };
   }
 
@@ -477,33 +485,18 @@ export async function callConfiguredLlm({
   }
 
   if (config.provider === 'gemini') {
-    const endpoint = `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent`;
-    const res = await fetchImpl(endpoint, {
-      method: 'POST',
-      signal,
-      headers: {
-        'content-type': 'application/json',
-        'x-goog-api-key': config.apiKey
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: maxTokens
-        }
-      })
+    const result = await createGeminiInteraction({
+      apiKey: config.apiKey,
+      model: config.model,
+      input: userPrompt,
+      systemInstruction: systemPrompt,
+      maxOutputTokens: maxTokens,
+      store: false,
+      baseUrl: config.baseUrl,
+      fetchImpl,
+      signal
     });
-    if (!res.ok) {
-      throw new Error(`Gemini HTTP ${res.status}`);
-    }
-    const payload = await res.json();
-    const parts = payload?.candidates?.[0]?.content?.parts;
-    const text = Array.isArray(parts)
-      ? parts.filter((p) => typeof p?.text === 'string').map((p) => p.text).join('\n').trim()
-      : '';
-    if (!text) throw new Error('Gemini returned empty content');
-    return text;
+    return result.text;
   }
 
   if (config.provider === 'custom_gateway') {
