@@ -236,15 +236,30 @@ test('POST /kb/api/v1/admin/articles/hygiene requires Admin Bearer auth and spec
   assert.equal(dryFleet.kbArticlesDrafted.length, 0);
 });
 
-test('Frontend register markup, cache-busting v=5, zero innerHTML, and News Wire contrast fixes are in place', () => {
+test('Frontend v=6 layout, single-link Five Works, TACHOS Blog register, zero innerHTML, and News Wire contrast fixes are in place', () => {
   const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const blogHtml = fs.readFileSync(path.join(REPO_ROOT, 'blog.html'), 'utf8');
   const js = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.js'), 'utf8');
   const css = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.css'), 'utf8');
 
-  assert.match(html, /tachos-kb\.css\?v=5/);
-  assert.match(html, /tachos-kb\.js\?v=5/);
-  assert.match(html, /id="kb-index"/);
-  assert.match(html, /id="kb-pagination"/);
+  assert.match(html, /tachos-kb\.css\?v=6/);
+  assert.match(html, /tachos-kb\.js\?v=6/);
+  assert.match(html, /id="forum"/);
+  assert.match(html, /id="ask-expert"/);
+
+  // Each of the Five Works must be linked exactly once on the homepage (from the 5 hero cards)
+  for (const workHref of ['project-delivery.html', 'rack-stack.html', 'cabling.html', 'network.html', 'documentation.html']) {
+    const matches = html.match(new RegExp(`href="${workHref}"`, 'g')) || [];
+    assert.equal(matches.length, 1, `Expected ${workHref} to be linked exactly once on index.html, found ${matches.length}`);
+  }
+
+  // Live News Wire & Technical Register now live on dedicated blog.html
+  assert.match(blogHtml, /tachos-kb\.css\?v=6/);
+  assert.match(blogHtml, /tachos-kb\.js\?v=6/);
+  assert.match(blogHtml, /id="news-wire"/);
+  assert.match(blogHtml, /id="kb-index"/);
+  assert.match(blogHtml, /id="kb-pagination"/);
+
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
   assert.doesNotMatch(js, /kb-badge/);
   assert.match(css, /\.tk-news-card__meta\s*\{[^}]*color:\s*var\(--muted\)/);

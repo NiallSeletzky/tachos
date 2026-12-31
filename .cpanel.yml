@@ -6,6 +6,7 @@ deployment:
     - /bin/test -d "$DEPLOYPATH"
     - /bin/mkdir -p "$DEPLOYPATH/assets"
     - /bin/cp -f index.html "$DEPLOYPATH"
+    - /bin/cp -f blog.html "$DEPLOYPATH"
     - /bin/cp -f styles.css "$DEPLOYPATH"
     - /bin/cp -f app.js "$DEPLOYPATH"
     - /bin/cp -f sequence.js "$DEPLOYPATH"
