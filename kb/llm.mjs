@@ -118,7 +118,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
 }
 
 function listConfiguredLiveProviders(env = process.env) {
-  const order = ['anthropic', 'xai', 'openai', 'gemini', 'perplexity', 'custom_gateway'];
+  const order = ['gemini', 'anthropic', 'xai', 'openai', 'perplexity', 'custom_gateway'];
   const configured = [];
   for (const name of order) {
     const cfg = buildProviderConfig(name, env);
@@ -162,7 +162,7 @@ export function resolveProviderConfig(env = process.env) {
   }
 
   if (requested === 'auto') {
-    for (const name of ['anthropic', 'xai', 'openai', 'gemini', 'perplexity', 'custom_gateway']) {
+    for (const name of ['gemini', 'anthropic', 'xai', 'openai', 'perplexity', 'custom_gateway']) {
       const cfg = buildProviderConfig(name, env, explicitModel);
       if (cfg) return cfg;
     }
