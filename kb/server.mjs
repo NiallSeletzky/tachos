@@ -1938,12 +1938,33 @@ h1{margin:0 0 10px;font-size:19px;color:${ok ? '#34d399' : '#e55353'}}a{color:#2
         const topicId = decodeURIComponent(forumReplyMatch[1]);
         const body = await readJsonBody(req);
         try {
+          let resolvedBoardId = String(body.boardId ?? '').trim();
+          if (!resolvedBoardId && store) {
+            const storedTopic = store.getForumTopic(topicId);
+            if (storedTopic?.boardId) resolvedBoardId = String(storedTopic.boardId);
+          }
+          const requestedSpecId = typeof body.specialist === 'string' ? body.specialist.trim() : '';
+          const boardToSpecialist = {
+            '6': 'rack-thermal',
+            '7': 'fibre-expert',
+            '8': 'cisco-generalist',
+            '9': 'doc-handover',
+            '10': 'delivery-handover'
+          };
+          const resolvedSpec =
+            (requestedSpecId && requestedSpecId !== 'auto' ? getSpecialist(requestedSpecId) : null) ||
+            (boardToSpecialist[resolvedBoardId] ? getSpecialist(boardToSpecialist[resolvedBoardId]) : null) ||
+            (resolvedBoardId === '11' ? NEWS_WIRE_SPECIALIST : null);
+          const replyCreds = resolvedSpec ? resolveSpecialistCredentials(resolvedSpec, env) : { botUsername: '', botPassword: '' };
+
           const result = await forumBridge.replyToTopic({
             topicId,
-            boardId: body.boardId ?? '',
+            boardId: resolvedBoardId || (body.boardId ?? ''),
             subject: body.subject ?? '',
             authorName: body.authorName ?? '',
-            message: body.message ?? ''
+            message: body.message ?? '',
+            botUsername: replyCreds.botUsername || '',
+            botPassword: replyCreds.botPassword || ''
           });
           sendJson(res, 201, result);
         } catch (err) {

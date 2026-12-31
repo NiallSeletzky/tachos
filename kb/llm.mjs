@@ -41,7 +41,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'anthropic' && anthropicKey) {
     return {
       provider: 'anthropic',
-      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514').trim(),
+      model: explicitModel || String(env.ANTHROPIC_MODEL || 'claude-sonnet-5-6').trim(),
       isMock: false,
       apiKey: anthropicKey,
       baseUrl: String(env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '')
@@ -71,7 +71,7 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   if (name === 'gemini' && geminiKey) {
     return {
       provider: 'gemini',
-      model: explicitModel || String(env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+      model: explicitModel || String(env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
       isMock: false,
       apiKey: geminiKey,
       baseUrl: String(env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '')
@@ -815,8 +815,8 @@ export async function answerQuestion({
             winningConfig = candidate;
             break;
           }
-        } catch {
-          // Try next configured provider before falling back to deterministic grounded search.
+        } catch (err) {
+          console.warn(`[tachos-llm] answerQuestion failover: ${candidate.provider} (${candidate.model}) failed: ${err?.message || 'error'}`);
         }
       }
 
@@ -1107,7 +1107,7 @@ function buildTieredCandidates({ tier = 'standard', env = process.env } = {}) {
     );
     return ordered.map((cfg) => {
       if (cfg.provider === 'anthropic' && !env.ANTHROPIC_FAST_MODEL) {
-        return { ...cfg, model: 'claude-3-5-haiku-latest' };
+        return { ...cfg, model: 'claude-haiku-5-5' };
       }
       if (cfg.provider === 'anthropic' && env.ANTHROPIC_FAST_MODEL) {
         return { ...cfg, model: String(env.ANTHROPIC_FAST_MODEL).trim() };
@@ -1157,8 +1157,8 @@ export async function callLlmWithFailover({
           })
         };
       }
-    } catch {
-      // Fail over cleanly to the next configured provider.
+    } catch (err) {
+      console.warn(`[tachos-llm] failover (${tier}): ${candidate.provider} (${candidate.model}) failed: ${err?.message || 'error'}`);
     }
   }
 
