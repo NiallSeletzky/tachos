@@ -243,9 +243,15 @@ test('Frontend layout, Ask-first ordering without category pills, single-link Fi
   const css = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.css'), 'utf8');
 
   assert.match(html, /tachos-kb\.css\?v=7/);
-  assert.match(html, /tachos-kb\.js\?v=6/);
+  assert.match(html, /tachos-kb\.js\?v=7/);
   assert.match(html, /id="forum"/);
   assert.match(html, /id="ask-expert"/);
+
+  // Bulletin Board must default to phpBB View
+  assert.match(html, /id="forum-mode-embed"[^>]*aria-pressed="true"/);
+  assert.match(html, /id="forum-embed-wrap"[^>]*>(?!.*hidden)/);
+  assert.match(html, /id="forum-embed-frame"[^>]*src="\/forum\/index\.php"/);
+  assert.match(html, /id="forum-native-wrap"[^>]*hidden/);
 
   // Ask a Specialist must appear immediately beneath the Five Works, above the Bulletin Board, without category pills
   const askIdx = html.indexOf('id="ask-expert"');

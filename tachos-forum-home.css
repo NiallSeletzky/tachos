@@ -103,8 +103,8 @@
 .tachos-board__frame {
   display: block;
   width: 100%;
-  min-height: 430px;
-  height: 700px;
+  min-height: 540px;
+  height: clamp(640px, 78vh, 880px);
   border: 0;
   background: var(--tf-cream);
   overflow: auto;
