@@ -188,8 +188,8 @@
           </div>
           <div class="tachos-board__actions">
             <div class="tk-mode-tabs" role="group" aria-label="Board view mode">
-              <button type="button" id="forum-mode-native" class="tk-mode-tab is-active" data-forum-mode="native" aria-pressed="true">Native Board</button>
-              <button type="button" id="forum-mode-embed" class="tk-mode-tab" data-forum-mode="embed" aria-pressed="false">phpBB View</button>
+              <button type="button" id="forum-mode-embed" class="tk-mode-tab is-active" data-forum-mode="embed" aria-pressed="true">phpBB View</button>
+              <button type="button" id="forum-mode-native" class="tk-mode-tab" data-forum-mode="native" aria-pressed="false">Native Board</button>
             </div>
             <button type="button" id="forum-new-topic-toggle" class="tk-btn tk-btn--teal tk-btn--sm" aria-expanded="false" aria-controls="forum-new-topic-panel">+ New Thread</button>
             <a class="tachos-board__link" href="/forum/">Full Forum ↗</a>
@@ -243,7 +243,19 @@
           </form>
         </div>
 
-        <div id="forum-native-wrap" class="tachos-board__shell">
+        <div id="forum-embed-wrap" class="tachos-board__shell tk-phpbb-embed-wrap">
+          <div class="tachos-board__bar tk-phpbb-embed-bar">
+            <span><span class="tachos-board__dot" aria-hidden="true"></span> Browsing the live TACHOS phpBB forum (Tachitude theme)</span>
+            <div class="tk-phpbb-embed-bar__actions">
+              <button type="button" id="forum-embed-reload" class="tk-btn tk-btn--ghost tk-btn--sm">↻ Reload</button>
+              <button type="button" id="forum-embed-to-native" class="tk-btn tk-btn--ghost tk-btn--sm">Native Board</button>
+              <a class="tk-btn tk-btn--ink tk-btn--sm" href="/forum/">Full Window ↗</a>
+            </div>
+          </div>
+          <iframe id="forum-embed-frame" class="tachos-board__frame" src="/forum/index.php" title="TACHOS Technical Community phpBB Forum"></iframe>
+        </div>
+
+        <div id="forum-native-wrap" class="tachos-board__shell" hidden>
           <div class="tachos-board__bar">
             <span class="tachos-board__dot" aria-hidden="true"></span>
             <span id="forum-live-status">LIVE DISCUSSIONS · Loading active threads…</span>
@@ -262,18 +274,6 @@
               </div>
             </div>
           </div>
-        </div>
-
-        <div id="forum-embed-wrap" class="tachos-board__shell tk-phpbb-embed-wrap" hidden>
-          <div class="tachos-board__bar tk-phpbb-embed-bar">
-            <span><span class="tachos-board__dot" aria-hidden="true"></span> Browsing the live TACHOS phpBB forum (Tachitude theme)</span>
-            <div class="tk-phpbb-embed-bar__actions">
-              <button type="button" id="forum-embed-reload" class="tk-btn tk-btn--ghost tk-btn--sm">↻ Reload</button>
-              <button type="button" id="forum-embed-to-native" class="tk-btn tk-btn--ghost tk-btn--sm">Native Board</button>
-              <a class="tk-btn tk-btn--ink tk-btn--sm" href="/forum/">Full Window ↗</a>
-            </div>
-          </div>
-          <iframe id="forum-embed-frame" class="tachos-board__frame" title="TACHOS Technical Community phpBB Forum" loading="lazy"></iframe>
         </div>
       </div>
     </section>
@@ -392,6 +392,6 @@
 
   <script src="app.js?v=3" defer></script>
   <script src="headline-rotation.js?v=1" defer></script>
-  <script src="tachos-kb.js?v=6" defer></script>
+  <script src="tachos-kb.js?v=7" defer></script>
 </body>
 </html>

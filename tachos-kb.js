@@ -2012,9 +2012,8 @@
     if (!newTopicPanel || !newTopicToggleBtn) return;
     newTopicPanel.hidden = !open;
     newTopicToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) {
-      setForumMode('native');
-      if (newTopicSubjectInput) newTopicSubjectInput.focus();
+    if (open && newTopicSubjectInput) {
+      newTopicSubjectInput.focus();
     }
   }
 
@@ -2078,6 +2077,9 @@
           setComposerOpen(false);
           loadForumTopics(state.selectedBoardId);
           loadSpecialists();
+          if (forumEmbedFrame && forumEmbedWrap && !forumEmbedWrap.hidden) {
+            forumEmbedFrame.setAttribute('src', `/forum/index.php?r=${Date.now()}`);
+          }
           if (res.topic) {
             renderForumThread(res.topic);
             openDrawer(threadBackdrop, newTopicToggleBtn);
