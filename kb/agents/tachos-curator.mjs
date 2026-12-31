@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { createStore, getWorkAreaLabel } from '../store.mjs';
 import { draftKbArticle, TACHOS_DISCLAIMER } from '../llm.mjs';
 import { createForumBridge } from '../phpbb-bridge.mjs';
+import { syncGoogleDrive } from '../ingest/gdrive-sync.mjs';
 import { classifyWorkArea, fetchIndustryFeeds } from './dc-feeds.mjs';
+import { PUBLIC_REFERENCE_FOLDER_IDS } from './roundtable.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,6 +69,7 @@ export async function runCurator(options = {}) {
     forumBoardsSynced: 0,
     forumTopicsSynced: 0,
     forumPostsSynced: 0,
+    driveSync: null,
     feedItemsFetched: 0,
     draftedArticleSlug: null,
     forumBriefPosted: false,
@@ -93,6 +96,67 @@ export async function runCurator(options = {}) {
         summary.forumPostsSynced = postCount;
       } catch (err) {
         summary.warnings.push(`Forum sync skipped: ${err.message}`);
+      }
+    }
+
+    // 1b. Incrementally sync Public Reference Library Google Drive folders when credentials exist
+    if (options.skipDriveSync !== true) {
+      const syncEnv = { ...env };
+      if (!syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE && syncEnv.GOOGLE_DRIVE_SERVICE_ACCOUNT_FILE) {
+        syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE = String(syncEnv.GOOGLE_DRIVE_SERVICE_ACCOUNT_FILE).trim();
+      }
+      const hasExplicitCreds = Boolean(
+        syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE ||
+        syncEnv.GOOGLE_SERVICE_ACCOUNT_PATH ||
+        syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON ||
+        syncEnv.GOOGLE_SERVICE_ACCOUNT_JSON ||
+        syncEnv.TACHOS_GDRIVE_REFRESH_TOKEN ||
+        syncEnv.TACHOS_GDRIVE_ACCESS_TOKEN ||
+        String(syncEnv.TACHOS_GDRIVE_USE_CLI || '') === '1'
+      );
+      if (!hasExplicitCreds) {
+        const fallbackSa = String(options.defaultSaPath ?? '/srv/ai/env/gdrive-sa.json').trim();
+        if (fallbackSa && fs.existsSync(fallbackSa)) {
+          syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE = fallbackSa;
+        }
+      }
+
+      const driveReady = Boolean(
+        syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE ||
+        syncEnv.GOOGLE_SERVICE_ACCOUNT_PATH ||
+        syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON ||
+        syncEnv.GOOGLE_SERVICE_ACCOUNT_JSON ||
+        syncEnv.TACHOS_GDRIVE_REFRESH_TOKEN ||
+        syncEnv.TACHOS_GDRIVE_ACCESS_TOKEN ||
+        String(syncEnv.TACHOS_GDRIVE_USE_CLI || '') === '1'
+      );
+
+      if (driveReady) {
+        try {
+          const folderIds =
+            options.driveFolderIds !== undefined && options.driveFolderIds !== null
+              ? options.driveFolderIds
+              : (String(syncEnv.TACHOS_GDRIVE_FOLDER_IDS || '').trim() || [...PUBLIC_REFERENCE_FOLDER_IDS]);
+          const driveRes = await syncGoogleDrive({
+            store,
+            folderIds,
+            env: syncEnv,
+            fetchImpl,
+            maxFiles: Math.max(1, Math.min(Number(options.maxDriveFiles ?? syncEnv.TACHOS_GDRIVE_MAX_FILES) || 250, 1000))
+          });
+          summary.driveSync = {
+            scanned: driveRes.scanned || 0,
+            ingested: driveRes.ingested || 0,
+            skipped: driveRes.skipped || 0,
+            rejected: driveRes.rejected || 0,
+            errors: Array.isArray(driveRes.errors) ? driveRes.errors.length : 0
+          };
+          if (Array.isArray(driveRes.errors) && driveRes.errors.length > 0) {
+            summary.warnings.push(`Drive sync reported ${driveRes.errors.length} error(s): ${driveRes.errors[0]}`);
+          }
+        } catch (err) {
+          summary.warnings.push(`Drive sync failed: ${err.message}`);
+        }
       }
     }
 
