@@ -93,12 +93,17 @@ function buildProviderConfig(name, env = process.env, explicitModel = '') {
   }
 
   if (name === 'gemini' && geminiKey) {
+    const fileSearchStores = String(env.TACHOS_GEMINI_FILE_SEARCH_STORES || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     return {
       provider: 'gemini',
       model: migrateRetiredModel(explicitModel || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL),
       isMock: false,
       apiKey: geminiKey,
-      baseUrl: normalizeGeminiBaseUrl(env.GEMINI_BASE_URL, { beta: false })
+      baseUrl: normalizeGeminiBaseUrl(env.GEMINI_BASE_URL, { beta: false }),
+      fileSearchStores
     };
   }
 
@@ -485,11 +490,15 @@ export async function callConfiguredLlm({
   }
 
   if (config.provider === 'gemini') {
+    const tools = Array.isArray(config.fileSearchStores) && config.fileSearchStores.length > 0
+      ? [{ type: 'file_search', file_search_store_names: config.fileSearchStores }]
+      : null;
     const result = await createGeminiInteraction({
       apiKey: config.apiKey,
       model: config.model,
       input: userPrompt,
       systemInstruction: systemPrompt,
+      tools,
       maxOutputTokens: maxTokens,
       store: false,
       baseUrl: config.baseUrl,
