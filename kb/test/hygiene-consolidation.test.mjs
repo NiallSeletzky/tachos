@@ -236,16 +236,22 @@ test('POST /kb/api/v1/admin/articles/hygiene requires Admin Bearer auth and spec
   assert.equal(dryFleet.kbArticlesDrafted.length, 0);
 });
 
-test('Frontend v=6 layout, single-link Five Works, TACHOS Blog register, zero innerHTML, and News Wire contrast fixes are in place', () => {
+test('Frontend layout, Ask-first ordering without category pills, single-link Five Works, TACHOS Blog register, zero innerHTML, and News Wire contrast fixes are in place', () => {
   const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   const blogHtml = fs.readFileSync(path.join(REPO_ROOT, 'blog.html'), 'utf8');
   const js = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.js'), 'utf8');
   const css = fs.readFileSync(path.join(REPO_ROOT, 'tachos-kb.css'), 'utf8');
 
-  assert.match(html, /tachos-kb\.css\?v=6/);
+  assert.match(html, /tachos-kb\.css\?v=7/);
   assert.match(html, /tachos-kb\.js\?v=6/);
   assert.match(html, /id="forum"/);
   assert.match(html, /id="ask-expert"/);
+
+  // Ask a Specialist must appear immediately beneath the Five Works, above the Bulletin Board, without category pills
+  const askIdx = html.indexOf('id="ask-expert"');
+  const forumIdx = html.indexOf('id="forum"');
+  assert.ok(askIdx > 0 && forumIdx > askIdx, 'Expected #ask-expert to appear before #forum on index.html');
+  assert.doesNotMatch(html, /data-specialist-chip=/, 'Expected category/specialist pills removed from Ask a Specialist');
 
   // Each of the Five Works must be linked exactly once on the homepage (from the 5 hero cards)
   for (const workHref of ['project-delivery.html', 'rack-stack.html', 'cabling.html', 'network.html', 'documentation.html']) {
@@ -253,7 +259,7 @@ test('Frontend v=6 layout, single-link Five Works, TACHOS Blog register, zero in
     assert.equal(matches.length, 1, `Expected ${workHref} to be linked exactly once on index.html, found ${matches.length}`);
   }
 
-  // Live News Wire & Technical Register now live on dedicated blog.html
+  // Live News Wire & Technical Register live on dedicated blog.html
   assert.match(blogHtml, /tachos-kb\.css\?v=6/);
   assert.match(blogHtml, /tachos-kb\.js\?v=6/);
   assert.match(blogHtml, /id="news-wire"/);
