@@ -644,3 +644,52 @@ test('watchdog.sh, backup-sqlite.sh, ai-watchdog.service, and install-systemd.sh
   assert.match(installScript, /Preserving existing \/etc\/caddy\/Caddyfile/);
 });
 
+test('shared Flux–Drive Bridge OAuth2 credentials work across gdrive-sync, backup uploader, and systemd units', async () => {
+  const { getGoogleDriveAccessToken } = await import('../ingest/gdrive-sync.mjs');
+  const { uploadEncryptedBackup } = await import('../../deploy/vps/scripts/upload-backup-drive.mjs');
+
+  let seenGrantType = '';
+  const token = await getGoogleDriveAccessToken({
+    env: {
+      FLUX_DRIVE_BRIDGE_CLIENT_ID: 'cid.apps.googleusercontent.com',
+      FLUX_DRIVE_BRIDGE_CLIENT_SECRET: 'csec',
+      FLUX_DRIVE_BRIDGE_REFRESH_TOKEN: '1//refresh'
+    },
+    fetchImpl: async (_url, init) => {
+      seenGrantType = String(init?.body || '');
+      return { ok: true, status: 200, json: async () => ({ access_token: 'bridge-access-token' }) };
+    }
+  });
+  assert.equal(token, 'bridge-access-token');
+  assert.match(seenGrantType, /grant_type=refresh_token/);
+
+  const tmpEnc = path.join(os.tmpdir(), `tachos-bridge-test-${Date.now()}.tar.gz.enc`);
+  fs.writeFileSync(tmpEnc, 'encrypted-bytes');
+  try {
+    const up = await uploadEncryptedBackup({
+      filePath: tmpEnc,
+      oauthCredentials: {
+        clientId: 'cid.apps.googleusercontent.com',
+        clientSecret: 'csec',
+        refreshToken: '1//refresh'
+      },
+      retentionDays: 0,
+      fetchImpl: async (url) => {
+        if (String(url).includes('oauth2.googleapis.com/token')) {
+          return { ok: true, status: 200, json: async () => ({ access_token: 'bridge-backup-token' }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ id: 'backup-file-1', name: path.basename(tmpEnc) }) };
+      }
+    });
+    assert.equal(up.ok, true);
+    assert.equal(up.id, 'backup-file-1');
+  } finally {
+    fs.rmSync(tmpEnc, { force: true });
+  }
+
+  for (const unit of ['tachos-curator.service', 'tachos-kb.service', 'ai-sqlite-backup.service']) {
+    const raw = fs.readFileSync(path.join(REPO_ROOT, 'deploy/vps/systemd', unit), 'utf8');
+    assert.match(raw, /EnvironmentFile=-\/srv\/ai\/env\/flux-drive-bridge\.env/, `${unit} missing shared bridge env`);
+  }
+});
+

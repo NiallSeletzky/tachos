@@ -94,13 +94,49 @@ export function createServiceAccountJwt(serviceAccount, { scope = DRIVE_READONLY
 
 /**
  * Obtains a Google Drive API v3 OAuth2 access token via:
- * 1) Service Account JWT (TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE or TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON)
- * 2) OAuth2 refresh token (TACHOS_GDRIVE_CLIENT_ID + SECRET + REFRESH_TOKEN)
+ * 1) Shared Flux–Drive Bridge or TACHOS OAuth2 refresh token (FLUX_DRIVE_BRIDGE_* or TACHOS_GDRIVE_*)
+ * 2) Service Account JWT (TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE / FLUX_DRIVE_BRIDGE_SA_FILE / JSON)
  * 3) Direct TACHOS_GDRIVE_ACCESS_TOKEN
  */
 export async function getGoogleDriveAccessToken({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  // 1. Service Account JWT flow
-  const saFile = String(env.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE || env.GOOGLE_SERVICE_ACCOUNT_PATH || '').trim();
+  // 1. OAuth2 Refresh Token flow (shared Flux–Drive Bridge or TACHOS-specific)
+  const clientId = String(env.FLUX_DRIVE_BRIDGE_CLIENT_ID || env.TACHOS_GDRIVE_CLIENT_ID || '').trim();
+  const clientSecret = String(env.FLUX_DRIVE_BRIDGE_CLIENT_SECRET || env.TACHOS_GDRIVE_CLIENT_SECRET || '').trim();
+  const refreshToken = String(env.FLUX_DRIVE_BRIDGE_REFRESH_TOKEN || env.TACHOS_GDRIVE_REFRESH_TOKEN || '').trim();
+
+  if (clientId && clientSecret && refreshToken) {
+    const body = new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token'
+    });
+
+    const resp = await fetchImpl(GOOGLE_OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      signal: AbortSignal.timeout(20_000)
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`OAuth2 refresh token exchange failed (HTTP ${resp.status}): ${errText.slice(0, 300)}`);
+    }
+    const data = await resp.json();
+    if (!data?.access_token) {
+      throw new Error('OAuth2 refresh response missing access_token');
+    }
+    return data.access_token;
+  }
+
+  // 2. Service Account JWT flow
+  const saFile = String(
+    env.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE ||
+      env.FLUX_DRIVE_BRIDGE_SA_FILE ||
+      env.GOOGLE_SERVICE_ACCOUNT_PATH ||
+      ''
+  ).trim();
   const saJsonRaw = String(env.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON || env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim();
 
   if (saFile || saJsonRaw) {
@@ -131,37 +167,6 @@ export async function getGoogleDriveAccessToken({ env = process.env, fetchImpl =
     return data.access_token;
   }
 
-  // 2. OAuth2 Refresh Token flow
-  const clientId = String(env.TACHOS_GDRIVE_CLIENT_ID || '').trim();
-  const clientSecret = String(env.TACHOS_GDRIVE_CLIENT_SECRET || '').trim();
-  const refreshToken = String(env.TACHOS_GDRIVE_REFRESH_TOKEN || '').trim();
-
-  if (clientId && clientSecret && refreshToken) {
-    const body = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: 'refresh_token'
-    });
-
-    const resp = await fetchImpl(GOOGLE_OAUTH_TOKEN_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-      signal: AbortSignal.timeout(20_000)
-    });
-
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      throw new Error(`OAuth2 refresh token exchange failed (HTTP ${resp.status}): ${errText.slice(0, 300)}`);
-    }
-    const data = await resp.json();
-    if (!data?.access_token) {
-      throw new Error('OAuth2 refresh response missing access_token');
-    }
-    return data.access_token;
-  }
-
   // 3. Direct access token fallback
   const directToken = String(env.TACHOS_GDRIVE_ACCESS_TOKEN || '').trim();
   if (directToken) {
@@ -169,7 +174,7 @@ export async function getGoogleDriveAccessToken({ env = process.env, fetchImpl =
   }
 
   throw new Error(
-    'No Google Drive credentials configured. Provide TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE, TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON, OAuth2 refresh credentials, TACHOS_GDRIVE_ACCESS_TOKEN, or use --use-cli / TACHOS_GDRIVE_USE_CLI=1.'
+    'No Google Drive credentials configured. Provide /srv/ai/env/flux-drive-bridge.env (FLUX_DRIVE_BRIDGE_*), TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE, OAuth2 refresh credentials, TACHOS_GDRIVE_ACCESS_TOKEN, or use --use-cli / TACHOS_GDRIVE_USE_CLI=1.'
   );
 }
 

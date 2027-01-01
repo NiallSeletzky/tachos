@@ -7,6 +7,7 @@ Type=oneshot
 User=aiops
 Group=aiops
 WorkingDirectory=/srv/ai/repos/tachos/kb
+EnvironmentFile=-/srv/ai/env/flux-drive-bridge.env
 EnvironmentFile=/srv/ai/env/tachos-kb.env
 ExecStart=/usr/bin/node /srv/ai/repos/tachos/kb/agents/tachos-curator.mjs
 TimeoutStartSec=420

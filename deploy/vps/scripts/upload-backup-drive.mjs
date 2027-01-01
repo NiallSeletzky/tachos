@@ -49,7 +49,25 @@ export function buildServiceAccountJwt(saCredentials, { nowSec = Math.floor(Date
   return `${signingInput}.${base64Url(signature)}`;
 }
 
-async function mintAccessToken(saCredentials, fetchImpl = globalThis.fetch) {
+async function mintAccessToken({ saCredentials = null, oauthCredentials = null } = {}, fetchImpl = globalThis.fetch) {
+  if (oauthCredentials?.clientId && oauthCredentials?.clientSecret && oauthCredentials?.refreshToken) {
+    const res = await fetchImpl(GOOGLE_OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: oauthCredentials.clientId,
+        client_secret: oauthCredentials.clientSecret,
+        refresh_token: oauthCredentials.refreshToken,
+        grant_type: 'refresh_token'
+      }).toString()
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.access_token) {
+      throw new Error(`Google OAuth refresh failed (HTTP ${res.status}): ${data?.error_description || data?.error || 'unknown error'}`);
+    }
+    return data.access_token;
+  }
+
   const assertion = buildServiceAccountJwt(saCredentials);
   const res = await fetchImpl(saCredentials.token_uri || GOOGLE_OAUTH_TOKEN_URL, {
     method: 'POST',
@@ -69,7 +87,8 @@ async function mintAccessToken(saCredentials, fetchImpl = globalThis.fetch) {
 export async function uploadEncryptedBackup({
   filePath,
   folderId = DEFAULT_BACKUP_DRIVE_FOLDER_ID,
-  saCredentials,
+  saCredentials = null,
+  oauthCredentials = null,
   fetchImpl = globalThis.fetch,
   retentionDays = 14
 } = {}) {
@@ -87,7 +106,7 @@ export async function uploadEncryptedBackup({
     throw new Error('Invalid Google Drive backup folder ID.');
   }
 
-  const accessToken = await mintAccessToken(saCredentials, fetchImpl);
+  const accessToken = await mintAccessToken({ saCredentials, oauthCredentials }, fetchImpl);
   const filename = path.basename(cleanPath);
   const fileBytes = fs.readFileSync(cleanPath);
   const boundary = `tachos_backup_${crypto.randomBytes(12).toString('hex')}`;
@@ -154,13 +173,26 @@ async function main() {
   const saFile = String(process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_FILE || '/srv/ai/env/gdrive-sa.json').trim();
   const folderId = String(process.env.BACKUP_DRIVE_FOLDER_ID || DEFAULT_BACKUP_DRIVE_FOLDER_ID).trim();
   const retentionDays = Number(process.env.BACKUP_RETENTION_DAYS || 14);
+  const clientId = String(process.env.FLUX_DRIVE_BRIDGE_CLIENT_ID || process.env.GOOGLE_DRIVE_CLIENT_ID || '').trim();
+  const clientSecret = String(process.env.FLUX_DRIVE_BRIDGE_CLIENT_SECRET || process.env.GOOGLE_DRIVE_CLIENT_SECRET || '').trim();
+  const refreshToken = String(process.env.FLUX_DRIVE_BRIDGE_REFRESH_TOKEN || process.env.GOOGLE_DRIVE_REFRESH_TOKEN || '').trim();
 
   if (!filePath) {
     console.error('Usage: upload-backup-drive.mjs <encrypted-archive-path>');
     process.exit(2);
   }
+  if (clientId && clientSecret && refreshToken) {
+    const result = await uploadEncryptedBackup({
+      filePath,
+      folderId,
+      oauthCredentials: { clientId, clientSecret, refreshToken },
+      retentionDays
+    });
+    console.log(JSON.stringify(result));
+    return;
+  }
   if (!fs.existsSync(saFile)) {
-    console.error(`Service account JSON not found at ${saFile}; skipping off-box Drive upload.`);
+    console.error(`No Flux–Drive Bridge OAuth credentials and no Service account JSON at ${saFile}; skipping off-box Drive upload.`);
     process.exit(0);
   }
   const saCredentials = JSON.parse(fs.readFileSync(saFile, 'utf8'));

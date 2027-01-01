@@ -106,6 +106,8 @@ export async function runCurator(options = {}) {
         syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE = String(syncEnv.GOOGLE_DRIVE_SERVICE_ACCOUNT_FILE).trim();
       }
       const hasExplicitCreds = Boolean(
+        syncEnv.FLUX_DRIVE_BRIDGE_REFRESH_TOKEN ||
+        syncEnv.FLUX_DRIVE_BRIDGE_SA_FILE ||
         syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE ||
         syncEnv.GOOGLE_SERVICE_ACCOUNT_PATH ||
         syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON ||
@@ -122,6 +124,8 @@ export async function runCurator(options = {}) {
       }
 
       const driveReady = Boolean(
+        syncEnv.FLUX_DRIVE_BRIDGE_REFRESH_TOKEN ||
+        syncEnv.FLUX_DRIVE_BRIDGE_SA_FILE ||
         syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE ||
         syncEnv.GOOGLE_SERVICE_ACCOUNT_PATH ||
         syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON ||
