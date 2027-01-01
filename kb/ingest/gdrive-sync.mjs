@@ -449,6 +449,9 @@ export async function syncGoogleDrive({
   const effectiveUseCli = Boolean(useCli || String(env?.TACHOS_GDRIVE_USE_CLI || '') === '1');
   const effectiveAdminToken = adminToken || String(env?.TACHOS_ADMIN_TOKEN || '').trim();
   const limit = Math.max(1, Number(maxFiles) || 150);
+  const maxScanned = Math.max(limit * 10, 2500);
+  let processedAllowed = 0;
+  const hasReachedBudget = () => processedAllowed >= limit || summary.scanned >= maxScanned;
 
   const summary = {
     scanned: 0,
@@ -475,7 +478,7 @@ export async function syncGoogleDrive({
   const visitedFolders = new Set();
 
   async function walkFolder(folderId, folderPath, depth) {
-    if (summary.scanned >= limit) return;
+    if (hasReachedBudget()) return;
     if (depth > MAX_WALK_DEPTH) return;
     if (visitedFolders.has(folderId)) return;
     visitedFolders.add(folderId);
@@ -489,7 +492,7 @@ export async function syncGoogleDrive({
     }
 
     for (const item of children) {
-      if (summary.scanned >= limit) break;
+      if (hasReachedBudget()) break;
 
       const itemPath = folderPath ? `${folderPath}/${item.name}` : item.name;
 
@@ -519,6 +522,7 @@ export async function syncGoogleDrive({
         summary.rejected += 1;
         continue;
       }
+      processedAllowed += 1;
 
       const externalId = `gdrive:${item.id}`;
       const existing = typeof store?.getDocumentByExternalId === 'function'
@@ -618,7 +622,7 @@ export async function syncGoogleDrive({
   }
 
   for (const rootFolderId of resolvedFolderIds) {
-    if (summary.scanned >= limit) break;
+    if (hasReachedBudget()) break;
     let folderName = rootFolderId;
     try {
       const info = await adapter.getFolderInfo(rootFolderId);
@@ -684,9 +688,12 @@ export async function syncLocalFolder({
   }
 
   const limit = Math.max(1, Number(maxFiles) || 150);
+  const maxScanned = Math.max(limit * 10, 2500);
+  let processedAllowed = 0;
+  const hasReachedLocalBudget = () => processedAllowed >= limit || summary.scanned >= maxScanned;
 
   async function walkLocal(currentDir, depth) {
-    if (summary.scanned >= limit) return;
+    if (hasReachedLocalBudget()) return;
     if (depth > MAX_WALK_DEPTH + 2) return;
 
     let entries;
@@ -700,7 +707,7 @@ export async function syncLocalFolder({
     entries.sort((a, b) => a.name.localeCompare(b.name));
 
     for (const entry of entries) {
-      if (summary.scanned >= limit) break;
+      if (hasReachedLocalBudget()) break;
       if (entry.isSymbolicLink()) continue;
 
       const fullPath = path.join(currentDir, entry.name);
@@ -738,6 +745,7 @@ export async function syncLocalFolder({
         summary.rejected += 1;
         continue;
       }
+      processedAllowed += 1;
 
       const externalId = `local:${relPath}`;
       const modifiedTime = stat.mtime.toISOString();

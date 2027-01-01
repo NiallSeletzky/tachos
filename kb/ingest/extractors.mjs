@@ -56,8 +56,10 @@ const ALLOWED_NON_GOOGLE_MIMES = new Set([
  * personal, contract, OS metadata, and non-document binary files/folders.
  */
 export const DEFAULT_EXCLUDED_PATTERNS = Object.freeze([
-  // macOS / Windows OS metadata & AppleDouble files
+  // macOS / Windows OS metadata, AppleDouble & Office temporary lock files
   /(?:^|[/\\])\._/,
+  /(?:^|[/\\])~\$/,
+  /(?:^|[/\\])\.~lock\./i,
   /(?:^|[/\\])\.DS_Store$/i,
   /(?:^|[/\\])thumbs\.db$/i,
 
