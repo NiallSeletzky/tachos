@@ -1742,6 +1742,8 @@ h1{margin:0 0 10px;font-size:19px;color:${ok ? '#34d399' : '#e55353'}}a{color:#2
             : (String(env.TACHOS_GDRIVE_FOLDER_IDS || '').trim() || [...PUBLIC_REFERENCE_FOLDER_IDS]);
         const syncEnv = { ...env };
         if (
+          !syncEnv.FLUX_DRIVE_BRIDGE_REFRESH_TOKEN &&
+          !syncEnv.TACHOS_GDRIVE_REFRESH_TOKEN &&
           !syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_FILE &&
           !syncEnv.GOOGLE_SERVICE_ACCOUNT_PATH &&
           !syncEnv.TACHOS_GDRIVE_SERVICE_ACCOUNT_JSON &&

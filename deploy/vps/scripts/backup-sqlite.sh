@@ -86,11 +86,11 @@ if [ -s "${KEY_FILE}" ] && command -v openssl >/dev/null 2>&1; then
   chmod 600 "${ARCHIVE_ENC}"
   echo "[OK] Encrypted backup archive created: ${ARCHIVE_ENC}"
 
-  if [ -s "${SA_FILE}" ] && [ -f "${UPLOADER}" ]; then
+  if [ -f "${UPLOADER}" ] && { [ -n "${FLUX_DRIVE_BRIDGE_REFRESH_TOKEN:-}" ] || [ -s "${SA_FILE}" ]; }; then
     GOOGLE_DRIVE_SERVICE_ACCOUNT_FILE="${SA_FILE}" /usr/bin/node "${UPLOADER}" "${ARCHIVE_ENC}"
     echo "[OK] Encrypted archive uploaded to Google Drive 05_Encrypted_VPS_Backups"
   else
-    echo "[INFO] Off-box Drive upload skipped (configure ${SA_FILE} to enable automated Drive upload)."
+    echo "[INFO] Off-box Drive upload skipped (configure /srv/ai/env/flux-drive-bridge.env or ${SA_FILE} to enable automated Drive upload)."
   fi
 else
   echo "[INFO] Local snapshot only (create ${KEY_FILE} with chmod 600 to enable encrypted Drive backups)."
