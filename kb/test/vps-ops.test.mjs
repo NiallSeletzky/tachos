@@ -693,3 +693,73 @@ test('shared Flux–Drive Bridge OAuth2 credentials work across gdrive-sync, bac
   }
 });
 
+test('gdrive-sync ignores Office ~$ lock files and does not count rejected binaries against maxFiles budget', async () => {
+  const { isAllowedTechnicalFile } = await import('../ingest/extractors.mjs');
+  const { syncGoogleDrive } = await import('../ingest/gdrive-sync.mjs');
+
+  assert.equal(
+    isAllowedTechnicalFile({
+      name: '~$sco Certified Support Technician Networking.docx',
+      path: '02_Cisco_And_Networking/CCST/~$sco Certified Support Technician Networking.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      size: 162
+    }).allowed,
+    false
+  );
+  assert.equal(
+    isAllowedTechnicalFile({
+      name: '.~lock.lab-notes.odt#',
+      path: '02_Cisco_And_Networking/.~lock.lab-notes.odt#',
+      mimeType: 'text/plain',
+      size: 80
+    }).allowed,
+    false
+  );
+
+  const rootId = '1SYcHAERNFvJ4YrAw6_h_BSR4nDl5dwbd';
+  const summary = await syncGoogleDrive({
+    folderIds: [rootId],
+    maxFiles: 2,
+    dryRun: true,
+    env: { TACHOS_GDRIVE_ACCESS_TOKEN: 'mock-token' },
+    fetchImpl: async (url) => {
+      const u = String(url);
+      if (u.includes(`/files/${rootId}?fields=`)) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: rootId, name: '02_Cisco_And_Networking', mimeType: 'application/vnd.google-apps.folder' })
+        };
+      }
+      if (u.includes('/drive/v3/files?q=')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            files: [
+              { id: 'img1', name: 'topology1.png', mimeType: 'image/png', size: '5000' },
+              { id: 'img2', name: 'topology2.png', mimeType: 'image/png', size: '5000' },
+              { id: 'pkt1', name: 'lab.pkt', mimeType: 'application/octet-stream', size: '5000' },
+              { id: 'lock1', name: '~$cisco-temp.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: '162' },
+              { id: 'doc1', name: 'ospf-areas.md', mimeType: 'text/markdown', size: '250', modifiedTime: '2027-01-01T10:00:00Z' },
+              { id: 'doc2', name: 'bgp-communities.md', mimeType: 'text/markdown', size: '250', modifiedTime: '2027-01-01T10:00:00Z' }
+            ]
+          })
+        };
+      }
+      if (u.includes('/files/doc1?alt=media')) {
+        return { ok: true, status: 200, arrayBuffer: async () => Buffer.from('# OSPF Areas\nArea 0 is the backbone area in OSPF multi-area routing.') };
+      }
+      if (u.includes('/files/doc2?alt=media')) {
+        return { ok: true, status: 200, arrayBuffer: async () => Buffer.from('# BGP Communities\nWell-known communities include NO_EXPORT and NO_ADVERTISE.') };
+      }
+      return { ok: false, status: 404, text: async () => 'not found' };
+    }
+  });
+
+  assert.equal(summary.scanned, 6);
+  assert.equal(summary.rejected, 4);
+  assert.equal(summary.ingested, 2);
+  assert.deepEqual(summary.errors, []);
+});
+
